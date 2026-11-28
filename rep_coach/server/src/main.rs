@@ -15,7 +15,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = db::connect(&database_url).await?;
     let listener = tokio::net::TcpListener::bind(&bind).await?;
-    tracing::info!("Rep Coach server listening on http://{bind}");
+    tracing::info!("RepUp server listening on http://{bind}");
     axum::serve(listener, app(AppState { db: pool }))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

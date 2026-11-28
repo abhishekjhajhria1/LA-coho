@@ -1,7 +1,7 @@
-# Rep Coach community server
+# RepUp community server
 
 A small, self-hostable Rust server (axum + SQLite) that powers the social side
-of Rep Coach: profiles, follows, an activity feed with 🔥 hype reactions and
+of RepUp: profiles, follows, an activity feed with 🔥 hype reactions and
 comments, leaderboards, weekly community challenges and head-to-head duels.
 
 One binary, one SQLite file, no other services. Run it for yourself, your
@@ -12,7 +12,7 @@ friends, your club or your gym, then point the app at its URL.
 ```bash
 cd server
 cargo run --release
-# Rep Coach server listening on http://0.0.0.0:8080
+# RepUp server listening on http://0.0.0.0:8080
 ```
 
 Configuration via environment variables:
@@ -26,8 +26,8 @@ Configuration via environment variables:
 ### Docker
 
 ```bash
-docker build -t rep-coach-server .
-docker run -d -p 8080:8080 -v repcoach:/data rep-coach-server
+docker build -t repup-server .
+docker run -d -p 8080:8080 -v repup:/data repup-server
 ```
 
 ### In production

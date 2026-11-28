@@ -116,7 +116,7 @@ class ShareCard extends StatelessWidget {
                       Icon(Icons.bolt, color: _accent, size: 18),
                       const SizedBox(width: 4),
                       const Text(
-                        'REP COACH',
+                        'REPUP',
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,

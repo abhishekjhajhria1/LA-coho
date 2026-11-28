@@ -161,7 +161,7 @@ pub struct Challenge {
     pub members: i64,
     pub joined: bool,
     pub my_progress: i64,
-    /// Created by Rep Coach rather than a user.
+    /// Created by RepUp rather than a user.
     pub official: bool,
     pub creator: Option<String>,
 }

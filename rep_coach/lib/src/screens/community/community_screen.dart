@@ -7,11 +7,23 @@ import '../../services/social_api.dart';
 import '../../util/exercise_ui.dart';
 import 'community_pages.dart';
 import 'community_widgets.dart';
+import 'crew_view.dart';
 
-/// Community tab: feed, challenges, leaderboards and duels.
-class CommunityScreen extends StatelessWidget {
+/// Community tab. "Crew" works without any server (share codes between
+/// friends); "Online" uses a RepUp community server.
+class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key, required this.refresh});
   final ValueNotifier<int> refresh;
+
+  @override
+  State<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends State<CommunityScreen> {
+  /// `null` follows the account: Online when signed in, Crew otherwise.
+  bool? _online;
+
+  void _setOnline(bool online) => setState(() => _online = online);
 
   @override
   Widget build(BuildContext context) {
@@ -19,15 +31,43 @@ class CommunityScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: social,
       builder: (context, _) {
-        if (!social.signedIn) return const SafeArea(child: AuthPanel());
+        final online = _online ?? social.signedIn;
+        final title = SegmentedButton<bool>(
+          key: const Key('community-mode'),
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: const [
+            ButtonSegment(
+              value: false,
+              label: Text('Crew'),
+              icon: Icon(Icons.groups),
+            ),
+            ButtonSegment(
+              value: true,
+              label: Text('Online'),
+              icon: Icon(Icons.public),
+            ),
+          ],
+          selected: {online},
+          onSelectionChanged: (s) => _setOnline(s.first),
+        );
+        if (!online) {
+          return Scaffold(
+            appBar: AppBar(title: title),
+            body: CrewView(refresh: widget.refresh),
+          );
+        }
+        if (!social.signedIn) {
+          return Scaffold(
+            appBar: AppBar(title: title),
+            body: const AuthPanel(),
+          );
+        }
         return DefaultTabController(
           length: 4,
           child: Scaffold(
             appBar: AppBar(
-              title: const Text(
-                'Community',
-                style: TextStyle(fontWeight: FontWeight.w900),
-              ),
+              title: title,
               actions: [
                 IconButton(
                   tooltip: 'Find people',
@@ -52,10 +92,13 @@ class CommunityScreen extends StatelessWidget {
             ),
             body: TabBarView(
               children: [
-                _FeedTab(refresh: refresh),
-                _ChallengesTab(refresh: refresh),
+                _FeedTab(
+                  refresh: widget.refresh,
+                  onUseCrew: () => _setOnline(false),
+                ),
+                _ChallengesTab(refresh: widget.refresh),
                 const _LeaderboardTab(),
-                _DuelsTab(refresh: refresh),
+                _DuelsTab(refresh: widget.refresh),
               ],
             ),
           ),
@@ -66,8 +109,9 @@ class CommunityScreen extends StatelessWidget {
 }
 
 class _FeedTab extends StatefulWidget {
-  const _FeedTab({required this.refresh});
+  const _FeedTab({required this.refresh, required this.onUseCrew});
   final Listenable refresh;
+  final VoidCallback onUseCrew;
 
   @override
   State<_FeedTab> createState() => _FeedTabState();
@@ -78,6 +122,7 @@ class _FeedTabState extends State<_FeedTab> {
   bool _loading = false;
   bool _done = false;
   String? _error;
+  bool _offline = false;
 
   @override
   void initState() {
@@ -95,6 +140,18 @@ class _FeedTabState extends State<_FeedTab> {
   Future<void> _reload() async {
     _items.clear();
     _done = false;
+    final services = Services.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final posted = await services.flushPendingPosts();
+    if (posted > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Posted $posted saved workout${posted == 1 ? '' : 's'} 🎉',
+          ),
+        ),
+      );
+    }
     await _more();
   }
 
@@ -109,8 +166,10 @@ class _FeedTabState extends State<_FeedTab> {
           .feed(before: _items.isEmpty ? null : _items.last.id);
       _items.addAll(page);
       _done = page.length < 20;
+      _offline = false;
     } catch (e) {
       _error = e is ApiException ? e.message : '$e';
+      _offline = e is ApiException && e.status == 0;
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -133,6 +192,20 @@ class _FeedTabState extends State<_FeedTab> {
           children: [
             if (_error != null)
               Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            if (_offline) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Can\'t reach the server. Crew mode works without one: '
+                'friends, challenges and duels over any chat app.',
+                style: TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: widget.onUseCrew,
+                icon: const Icon(Icons.groups),
+                label: const Text('Use Crew instead'),
+              ),
+            ],
             if (_items.isEmpty && !_loading)
               const Padding(
                 padding: EdgeInsets.only(top: 48),

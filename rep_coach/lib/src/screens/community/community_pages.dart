@@ -8,7 +8,7 @@ import '../../services/social_api.dart';
 import '../../util/exercise_ui.dart';
 import 'community_widgets.dart';
 
-/// Sign up or log in to a Rep Coach community server.
+/// Sign up or log in to a RepUp community server.
 class AuthPanel extends StatefulWidget {
   const AuthPanel({super.key});
 
@@ -83,7 +83,7 @@ class _AuthPanelState extends State<AuthPanel> {
       children: [
         const Text('🤝', style: TextStyle(fontSize: 48)),
         const Text(
-          'Join the Rep Coach community',
+          'Join the RepUp community',
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 8),

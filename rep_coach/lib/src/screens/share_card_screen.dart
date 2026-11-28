@@ -53,7 +53,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
-          text: 'Just crushed $what with Rep Coach 💪',
+          text: 'Just crushed $what with RepUp 💪',
         ),
       );
     } catch (e) {

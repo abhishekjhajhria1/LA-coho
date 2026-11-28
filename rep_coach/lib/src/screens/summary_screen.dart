@@ -8,6 +8,7 @@ import '../services/social_api.dart';
 import '../services/workout_saver.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
+import 'community/crew_view.dart';
 import 'share_card_screen.dart';
 import 'workout_screen.dart';
 
@@ -33,6 +34,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
   bool _saved = false;
   WorkoutRewards? _rewards;
   bool _posted = false;
+  bool _sharedWithCrew = false;
 
   @override
   void didChangeDependencies() {
@@ -79,35 +81,61 @@ class _SummaryScreenState extends State<SummaryScreen> {
     if (caption == null || !mounted) return;
     final r = widget.result;
     final rewards = _rewards;
+    final draft = ActivityDraft(
+      exercise: r.info.kind,
+      title: '${r.info.name} · ${r.plan.describe(r.info)}',
+      caption: caption,
+      reps: r.reps,
+      holdMs: r.holdMs,
+      durationMs: r.durationMs,
+      averageQuality: r.summary.averageQuality,
+      calories: r.calories,
+      averageBpm: r.heartRate?.averageBpm,
+      maxBpm: r.heartRate?.maxBpm,
+      badges: rewards?.newBadges.map((b) => b.name).toList() ?? const [],
+      records: rewards?.newRecords.map(recordLabel).toList() ?? const [],
+      repQualities: r.summary.repQualities.toList(),
+    );
+    final crew = Services.of(context).crew;
+    String message;
     try {
-      await api.post(
-        ActivityDraft(
-          exercise: r.info.kind,
-          title: '${r.info.name} · ${r.plan.describe(r.info)}',
-          caption: caption,
-          reps: r.reps,
-          holdMs: r.holdMs,
-          durationMs: r.durationMs,
-          averageQuality: r.summary.averageQuality,
-          calories: r.calories,
-          averageBpm: r.heartRate?.averageBpm,
-          maxBpm: r.heartRate?.maxBpm,
-          badges: rewards?.newBadges.map((b) => b.name).toList() ?? const [],
-          records: rewards?.newRecords.map(recordLabel).toList() ?? const [],
-          repQualities: r.summary.repQualities.toList(),
-        ),
-      );
-      if (!mounted) return;
-      setState(() => _posted = true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Posted to your community feed 🎉')),
-      );
+      await api.post(draft);
+      message = 'Posted to your community feed 🎉';
     } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+      if (e.status != 0) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message)));
+        }
+        return;
       }
+      // No connection: keep it and post it automatically later.
+      await crew.queuePost(draft);
+      message = "You're offline. Saved, and it'll post automatically when you're back online.";
     }
+    if (!mounted) return;
+    setState(() => _posted = true);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Sends the workout as a code friends can add to their crew feed.
+  Future<void> _shareWithCrew() async {
+    final name = await ensureCrewName(context);
+    if (name == null || !mounted) return;
+    final r = widget.result;
+    final code = await Services.of(context).crew
+        .shareWorkout(recordFor(r), name: name);
+    if (!mounted) return;
+    final what = r.info.isTimed
+        ? '${formatClock(r.holdMs)} ${r.info.name}'
+        : '${r.reps} ${r.info.name}${r.summary.averageQuality > 0 ? ' (form ${r.summary.averageQuality.round()}%)' : ''}';
+    await shareCrewCode(
+      context,
+      message: '💪 I just did $what on RepUp!',
+      code: code,
+    );
+    if (mounted) setState(() => _sharedWithCrew = true);
   }
 
   @override
@@ -277,6 +305,19 @@ class _SummaryScreenState extends State<SummaryScreen> {
             label: const Text('Create share card'),
             style: FilledButton.styleFrom(backgroundColor: color),
           ),
+          if (!widget.demo && (r.reps > 0 || r.holdMs > 0)) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('share-crew'),
+              onPressed: _shareWithCrew,
+              icon: Icon(_sharedWithCrew ? Icons.check : Icons.groups),
+              label: Text(
+                _sharedWithCrew
+                    ? 'Shared with your crew'
+                    : 'Share with your crew',
+              ),
+            ),
+          ],
           if (signedIn && !widget.demo) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(

@@ -1,4 +1,4 @@
-//! Rep Coach social server.
+//! RepUp social server.
 //!
 //! A small, self-hostable JSON API (axum + SQLite) that powers the social
 //! side of the app: profiles, follows, an activity feed with "hype" reactions

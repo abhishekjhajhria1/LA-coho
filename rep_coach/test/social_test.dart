@@ -247,12 +247,16 @@ void main() {
       httpClient: server.client,
     );
     await services.init();
-    await tester.pumpWidget(RepCoachApp(services: services));
+    await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Community'));
     await tester.pumpAndSettle();
-    expect(find.text('Join the Rep Coach community'), findsOneWidget);
+    // Without an account the tab opens in serverless Crew mode.
+    expect(find.text('Train with your crew'), findsOneWidget);
+    await tester.tap(find.text('Online'));
+    await tester.pumpAndSettle();
+    expect(find.text('Join the RepUp community'), findsOneWidget);
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Server'),

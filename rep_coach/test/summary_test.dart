@@ -76,7 +76,7 @@ void main() {
     await tester.tap(find.text('Create share card'));
     await tester.pumpAndSettle();
     expect(find.byType(ShareCard), findsOneWidget);
-    expect(find.text('REP COACH'), findsOneWidget);
+    expect(find.text('REPUP'), findsOneWidget);
     expect(find.text('REPS'), findsOneWidget);
     expect(find.text('🏅 First Rep'), findsOneWidget);
 

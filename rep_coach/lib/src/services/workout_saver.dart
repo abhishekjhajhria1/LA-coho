@@ -34,7 +34,7 @@ Future<WorkoutRewards?> saveWorkout(
   if (profile.healthConnected && profile.saveToHealth) {
     await services.health.saveWorkout(
       exercise: result.info.kind,
-      title: 'Rep Coach · ${result.info.name}',
+      title: 'RepUp · ${result.info.name}',
       start: result.startedAt,
       end: result.startedAt.add(Duration(milliseconds: result.durationMs)),
       calories: result.calories.round(),

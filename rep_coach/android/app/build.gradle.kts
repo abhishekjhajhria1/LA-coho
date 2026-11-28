@@ -29,6 +29,16 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Only package ABIs that Flutter and the Rust engine are built for.
+        // Without this, plugins' extra 32-bit/x86 libraries can make Android
+        // install the app for an ABI that has no libflutter.so, and it would
+        // crash at launch. (Skipped for --split-per-abi builds.)
+        if (!project.hasProperty("split-per-abi")) {
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+            }
+        }
     }
 
     buildTypes {

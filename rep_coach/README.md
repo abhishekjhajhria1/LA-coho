@@ -1,4 +1,4 @@
-# Rep Coach
+# RepUp
 
 An Android and iOS app that **counts your exercise reps through the camera**,
 **coaches your form out loud**, reads your **wearables**, and lets you **share
@@ -24,6 +24,9 @@ and more.
 - **Per-rep analytics**: form score (0–100), range of motion, and tempo split
   into the lowering and lifting halves, plus left/right balance.
 - A 3-2-1 countdown, spoken rep counts, and timed-phase callouts.
+- **Today's pick**: a one-tap workout on the Train tab chosen from your
+  readiness (HIIT when you're fresh, a lighter core session when you need
+  recovery).
 
 ### Coaching
 - **Real-time form cues**, spoken and on screen, with the faulty joints
@@ -57,7 +60,16 @@ and more.
 - **Share cards**: Instagram-story or square posters with your big number, form
   score, stats, new badges and PRs, and **glowing skeleton art of your best
   rep**. Aurora, Neon or Mono styles, shared via the system share sheet.
-- **Community** (needs a [community server](server/README.md)):
+- **Crew mode (no server needed)**: friends swap short share codes over
+  WhatsApp, SMS, AirDrop or any chat app. No account, works offline:
+  - "Share my code" adds you to a friend's crew with your level, streak and reps
+  - a crew feed of workouts your friends send you
+  - a crew leaderboard (reps over 7 days or all time, streak, level)
+  - **crew challenges** ("300 squats in 7 days") and **duels** (best single
+    set wins); scores travel back as codes and the winner is worked out on
+    the phone
+  - codes carry a checksum, so damaged or mistyped ones are ignored
+- **Online community** (needs a [community server](server/README.md)):
   - an activity feed with **hype reactions** (🔥 💪 👏 🚀 🏆 😤) and comments
   - follows and people search
   - **leaderboards** per exercise: week, month or all time; most reps, best
@@ -65,6 +77,8 @@ and more.
   - **weekly community challenges** (500 Squat Week, Plank Marathon…) and
     challenges you create yourself
   - **duels**: challenge a friend to a 1-on-1 where the best single set wins
+  - lost your connection? Posts are saved and sent automatically later, and
+    the app offers to switch to Crew mode
 
 ### Also
 - **Demo mode**: a synthetic athlete generated in Rust performs any exercise,
@@ -122,7 +136,8 @@ rep_coach/
 │   ├── pose/          camera + ML Kit source, demo source
 │   ├── workout/       plans (sets/AMRAP/Tabata) and WorkoutController
 │   ├── services/      voice coach, history, profile, heart rate (BLE),
-│   │                  health (HealthKit/Health Connect), progress, social API
+│   │                  health (HealthKit/Health Connect), progress, social API,
+│   │                  crew (serverless share codes, offline post queue)
 │   ├── screens/       train, exercise guide, workout, summary, share card,
 │   │                  programs, progress, profile, community/*
 │   ├── widgets/       skeleton overlay, rep ring, cue banner, readiness, share card
@@ -149,10 +164,14 @@ flutter run
 Use a **real device** for camera tracking; emulators can still run **Watch a
 demo**. Android 8.0+ (Health Connect) and iOS 15+ are supported.
 
+`flutter build apk --release` produces one APK for 32-bit and 64-bit ARM
+phones and x86_64 emulators. If startup ever fails, the app shows the error
+with a **Copy details** button instead of closing.
+
 ### Community server
 
 ```bash
-cd server && cargo run --release   # or: docker build -t rep-coach-server .
+cd server && cargo run --release   # or: docker build -t repup-server .
 ```
 
 Then enter its URL in the Community tab, or build the app with
@@ -168,7 +187,7 @@ developer team needs the HealthKit capability when you sign the app.
 ```bash
 cd rust && cargo test --release          # engine: 68 tests
 cd server && cargo test                  # community API: 10 tests
-cd rust && cargo build --release && cd .. && flutter test   # app: 29 tests
+cd rust && cargo build --release && cd .. && flutter test   # app: 38 tests
 flutter test integration_test            # on a phone/emulator
 ```
 

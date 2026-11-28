@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'screens/app_shell.dart';
+import 'services/crew.dart';
 import 'services/health_service.dart';
 import 'services/heart_rate.dart';
 import 'services/history_store.dart';
@@ -21,11 +25,18 @@ class AppServices {
     HeartRateMonitor? demoHeartRate,
     this.health = const NoHealthService(),
     http.Client? httpClient,
+    CrewStore? crewStore,
+    Future<void> Function(String text)? shareText,
   }) : profileStore = profileStore ?? MemoryProfileStore(),
        heartRate = heartRate ?? SimulatedHeartRateMonitor(),
-       demoHeartRate = demoHeartRate ?? SimulatedHeartRateMonitor() {
+       demoHeartRate = demoHeartRate ?? SimulatedHeartRateMonitor(),
+       crew = Crew(crewStore ?? MemoryCrewStore()),
+       shareText = shareText ?? _systemShare {
     social = SocialSession(this.profileStore, client: httpClient);
   }
+
+  static Future<void> _systemShare(String text) =>
+      SharePlus.instance.share(ShareParams(text: text));
 
   final HistoryStore history;
   final VoiceCoach Function() createVoice;
@@ -44,10 +55,34 @@ class AppServices {
   /// The profile and community account.
   late final SocialSession social;
 
+  /// Serverless community: friends, challenges and duels via share codes.
+  final Crew crew;
+
+  /// Opens the system share sheet (injectable for tests).
+  final Future<void> Function(String text) shareText;
+
   ProgressService get progress => ProgressService(history);
 
-  /// Loads persisted state before the first frame.
-  Future<void> init() => social.load();
+  /// Loads persisted state before the first frame. Never throws for a bad
+  /// saved state: each store falls back to defaults.
+  Future<void> init() async {
+    await social.load();
+    await crew.load();
+    unawaited(flushPendingPosts());
+  }
+
+  /// Sends community posts that were saved while offline.
+  Future<int> flushPendingPosts() async {
+    final api = social.api;
+    if (api == null || !social.signedIn || crew.pendingPostCount == 0) {
+      return 0;
+    }
+    try {
+      return await crew.flushPending(api);
+    } catch (_) {
+      return 0;
+    }
+  }
 }
 
 class Services extends InheritedWidget {
@@ -98,8 +133,8 @@ ThemeData buildTheme() {
   );
 }
 
-class RepCoachApp extends StatelessWidget {
-  const RepCoachApp({super.key, required this.services});
+class RepUpApp extends StatelessWidget {
+  const RepUpApp({super.key, required this.services});
 
   final AppServices services;
 
@@ -108,7 +143,7 @@ class RepCoachApp extends StatelessWidget {
     return Services(
       services: services,
       child: MaterialApp(
-        title: 'Rep Coach',
+        title: 'RepUp',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const AppShell(),

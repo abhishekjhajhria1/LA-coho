@@ -15,7 +15,7 @@ void main() {
 
   testWidgets('demo squats are counted end to end', (tester) async {
     await tester.pumpWidget(
-      RepCoachApp(
+      RepUpApp(
         services: AppServices(
           history: MemoryHistoryStore(),
           createVoice: VoiceCoach.silent,

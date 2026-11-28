@@ -1,4 +1,4 @@
-# Rep Coach social server: docker build -t rep-coach-server . && docker run -p 8080:8080 -v repcoach:/data rep-coach-server
+# RepUp social server: docker build -t repup-server . && docker run -p 8080:8080 -v repup:/data repup-server
 FROM rust:1-slim AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./

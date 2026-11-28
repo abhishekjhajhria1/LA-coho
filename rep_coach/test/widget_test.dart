@@ -52,10 +52,10 @@ void main() {
     phone(tester);
     final services = testServices();
     await services.init();
-    await tester.pumpWidget(RepCoachApp(services: services));
+    await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rep Coach'), findsOneWidget);
+    expect(find.text('RepUp'), findsOneWidget);
     expect(find.text('Programs'), findsOneWidget);
     expect(find.text('Full Body Blast'), findsOneWidget);
     expect(find.text('Connect Health & wearables'), findsOneWidget);
@@ -234,7 +234,7 @@ void main() {
     ]);
     final services = testServices(history: history);
     await services.init();
-    await tester.pumpWidget(RepCoachApp(services: services));
+    await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
@@ -277,7 +277,7 @@ void main() {
       ),
     );
     await services.init();
-    await tester.pumpWidget(RepCoachApp(services: services));
+    await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
     expect(find.text('Ready to push'), findsOneWidget);
     expect(find.byKey(const Key('readiness-score')), findsOneWidget);
@@ -290,7 +290,7 @@ void main() {
     final hr = SimulatedHeartRateMonitor(tick: const Duration(days: 1));
     final services = testServices(heartRate: hr);
     await services.init();
-    await tester.pumpWidget(RepCoachApp(services: services));
+    await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();

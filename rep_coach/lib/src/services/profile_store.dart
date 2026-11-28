@@ -34,7 +34,7 @@ class UserProfile {
   /// The user granted access to Apple Health / Health Connect.
   final bool healthConnected;
 
-  /// Rep Coach community server (empty = not configured).
+  /// RepUp community server (empty = not configured).
   final String serverUrl;
   final String? authToken;
   final String? username;

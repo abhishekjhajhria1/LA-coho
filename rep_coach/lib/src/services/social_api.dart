@@ -373,9 +373,38 @@ class ActivityDraft {
     'records': records,
     'rep_qualities': repQualities,
   };
+
+  /// Reads back [toJson] (drafts queued while offline).
+  static ActivityDraft? fromJson(Map<String, Object?> j) {
+    final exercise = ExerciseKind.values
+        .where((k) => k.name == j['exercise'])
+        .firstOrNull;
+    if (exercise == null) return null;
+    int asInt(Object? v) => v is num ? v.toInt() : 0;
+    double asDouble(Object? v) => v is num ? v.toDouble() : 0;
+    List<T> asList<T>(Object? v) =>
+        v is List ? v.whereType<T>().toList() : <T>[];
+    return ActivityDraft(
+      exercise: exercise,
+      title: j['title'] as String? ?? '',
+      caption: j['caption'] as String? ?? '',
+      reps: asInt(j['reps']),
+      holdMs: asInt(j['hold_ms']),
+      durationMs: asInt(j['duration_ms']),
+      averageQuality: asDouble(j['average_quality']),
+      calories: asDouble(j['calories']),
+      averageBpm: (j['average_bpm'] as num?)?.toDouble(),
+      maxBpm: (j['max_bpm'] as num?)?.toInt(),
+      badges: asList<String>(j['badges']),
+      records: asList<String>(j['records']),
+      repQualities: asList<num>(j['rep_qualities'])
+          .map((q) => q.toInt())
+          .toList(),
+    );
+  }
 }
 
-/// HTTP client for the Rep Coach community server (see `server/`).
+/// HTTP client for the RepUp community server (see `server/`).
 class SocialApi {
   SocialApi({required String baseUrl, this.token, http.Client? client})
     : baseUrl = baseUrl.endsWith('/')

@@ -9,9 +9,12 @@ import '../services/progress_service.dart';
 /// Daily readiness from Apple Health / Health Connect (sleep, resting heart
 /// rate, HRV) plus recent training load.
 class ReadinessCard extends StatefulWidget {
-  const ReadinessCard({super.key, required this.refresh});
+  const ReadinessCard({super.key, required this.refresh, this.onLevel});
 
   final Listenable refresh;
+
+  /// Called with each newly computed readiness level.
+  final ValueChanged<ReadinessLevel>? onLevel;
 
   @override
   State<ReadinessCard> createState() => _ReadinessCardState();
@@ -70,6 +73,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
       _snapshot = snapshot;
       _readiness = readiness;
     });
+    widget.onLevel?.call(readiness.level);
   }
 
   Future<void> _connect() async {

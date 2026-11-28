@@ -2,7 +2,7 @@
 name = "rep_coach_server"
 version = "0.1.0"
 edition = "2021"
-description = "Self-hostable social backend for Rep Coach: feed, hype, comments, leaderboards, challenges and duels."
+description = "Self-hostable social backend for RepUp: feed, hype, comments, leaderboards, challenges and duels."
 publish = false
 
 [dependencies]

@@ -27,7 +27,7 @@
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED"/>
 
     <application
-        android:label="Rep Coach"
+        android:label="RepUp"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

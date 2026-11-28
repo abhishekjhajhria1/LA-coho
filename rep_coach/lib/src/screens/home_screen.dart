@@ -22,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final List<ExerciseInfo> _exercises = listExercises();
   ExerciseCategory? _category;
   ProgressReport? _progress;
+  ReadinessLevel _level = ReadinessLevel.unknown;
 
   @override
   void initState() {
@@ -66,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverAppBar(
             floating: true,
             title: Text(
-              name.isEmpty ? 'Rep Coach' : 'Hey $name 👋',
+              name.isEmpty ? 'RepUp' : 'Hey $name 👋',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             actions: [
@@ -85,7 +86,21 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverToBoxAdapter(
-              child: ReadinessCard(refresh: widget.refresh),
+              child: ReadinessCard(
+                refresh: widget.refresh,
+                onLevel: (l) {
+                  if (l != _level) setState(() => _level = l);
+                },
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: _QuickStartCard(
+                pick: quickPick(_level),
+                onStart: (program) => _open(ProgramScreen(program: program)),
+              ),
             ),
           ),
           SliverPadding(
@@ -164,6 +179,107 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Today's one-tap workout, chosen from readiness.
+({Program program, String reason}) quickPick(ReadinessLevel level) {
+  Program named(String name) =>
+      presetPrograms.firstWhere((p) => p.name == name);
+  return switch (level) {
+    ReadinessLevel.push => (
+      program: named('HIIT Inferno'),
+      reason: "You're well recovered. Let's push the pace.",
+    ),
+    ReadinessLevel.steady => (
+      program: named('Full Body Blast'),
+      reason: 'A balanced session for a steady day.',
+    ),
+    ReadinessLevel.recover => (
+      program: named('Core Crusher'),
+      reason: 'Your body needs recovery: a lighter core session.',
+    ),
+    ReadinessLevel.unknown => (
+      program: named('Full Body Blast'),
+      reason: 'Five classics that hit everything. Just press start.',
+    ),
+  };
+}
+
+class _QuickStartCard extends StatelessWidget {
+  const _QuickStartCard({required this.pick, required this.onStart});
+  final ({Program program, String reason}) pick;
+  final ValueChanged<Program> onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pick.program;
+    return Material(
+      key: const Key('quick-start'),
+      color: const Color(0xFF161C22),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onStart(p),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: p.color.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(p.emoji, style: const TextStyle(fontSize: 26)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      "TODAY'S PICK",
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1.5,
+                        color: Colors.white54,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${p.name} · ~${p.estimatedMinutes} min',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      pick.reason,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: () => onStart(p),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(72, 44),
+                  backgroundColor: p.color,
+                ),
+                child: const Text('Go'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
