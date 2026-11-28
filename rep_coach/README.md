@@ -165,9 +165,10 @@ Use a **real device** for camera tracking; emulators can still run **Watch a
 demo**.
 
 **Supported devices**: phones and tablets from roughly the last four years.
-- **Android 12+** (API 31), 64-bit only (`arm64-v8a`, plus `x86_64` for
-  emulators and Chromebooks). Targets Android 16 (API 36) and is built for
-  16 KB memory pages, which newer phones use.
+- **Android 12+** (API 31) on 64-bit and 32-bit ARM. Some budget Android Go
+  phones still run 32-bit Android. `x86_64` is included for emulators and
+  Chromebooks. Targets Android 16 (API 36), and every native library is
+  aligned for the 16 KB memory pages newer phones use.
 - **iOS 16+** (iPhone 14 / SE 3rd gen and newer, recent iPads).
 
 `flutter build apk --release` produces one APK for all of these. For Google

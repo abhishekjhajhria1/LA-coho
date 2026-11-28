@@ -32,14 +32,24 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // 64-bit only: phones from the last several years are all arm64, and
-        // many no longer run 32-bit apps. x86_64 is kept for emulators and
-        // Chromebooks. Filtering also stops plugins' stray 32-bit libraries
-        // from being packaged without a matching libflutter.so.
-        // (Skipped for --split-per-abi builds.)
+        // Package exactly the ABIs Flutter compiled the app for (the
+        // `--target-platform` list; all three by default). If a plugin's
+        // library were packaged for an ABI without libflutter.so, phones
+        // using that ABI would close the app at launch. That includes budget
+        // Android Go phones that run 32-bit Android on 64-bit chips.
+        // (Skipped for --split-per-abi builds, which split by ABI anyway.)
         if (!project.hasProperty("split-per-abi")) {
+            val abiFor = mapOf(
+                "android-arm" to "armeabi-v7a",
+                "android-arm64" to "arm64-v8a",
+                "android-x64" to "x86_64",
+            )
+            val platforms = (project.findProperty("target-platform") as String?)
+                ?.split(",")?.map { it.trim() }
+                ?: abiFor.keys.toList()
             ndk {
-                abiFilters += listOf("arm64-v8a", "x86_64")
+                abiFilters.clear()
+                abiFilters += platforms.mapNotNull { abiFor[it] }
             }
         }
     }
