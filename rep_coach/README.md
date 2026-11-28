@@ -162,11 +162,18 @@ flutter run
 ```
 
 Use a **real device** for camera tracking; emulators can still run **Watch a
-demo**. Android 8.0+ (Health Connect) and iOS 15+ are supported.
+demo**.
 
-`flutter build apk --release` produces one APK for 32-bit and 64-bit ARM
-phones and x86_64 emulators. If startup ever fails, the app shows the error
-with a **Copy details** button instead of closing.
+**Supported devices**: phones and tablets from roughly the last four years.
+- **Android 12+** (API 31), 64-bit only (`arm64-v8a`, plus `x86_64` for
+  emulators and Chromebooks). Targets Android 16 (API 36) and is built for
+  16 KB memory pages, which newer phones use.
+- **iOS 16+** (iPhone 14 / SE 3rd gen and newer, recent iPads).
+
+`flutter build apk --release` produces one APK for all of these. For Google
+Play, `flutter build appbundle` lets the store deliver the right slice to each
+phone. If startup ever fails, the app shows the error with a **Copy details**
+button instead of closing.
 
 ### Community server
 
