@@ -27,6 +27,9 @@ pub const MAX_REP_MS: i64 = 15_000;
 const LEAVE_MARGIN: f32 = 5.0;
 /// Retreat from the deepest point (degrees) that marks the way back.
 const RETURN_MARGIN: f32 = 10.0;
+/// Samples within this many degrees of the deepest point count as "at the
+/// far end" when splitting a rep into its outward and return halves.
+const NEAR_DEEPEST: f32 = 6.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CounterEvent {
@@ -41,6 +44,12 @@ pub enum CounterEvent {
         deepest: f32,
         full_range: bool,
         too_fast: bool,
+        /// Start of the rep until the far end was first reached.
+        out_ms: u32,
+        /// Last moment at the far end until back in the start position.
+        return_ms: u32,
+        /// Range of motion reached, 100 = target depth.
+        range_pct: u8,
     },
     /// The user moved but turned back before the rep counted.
     Partial { deepest: f32 },
@@ -57,6 +66,8 @@ pub struct RepCounter {
     last_value: Option<f32>,
     last_valid_ts: Option<i64>,
     reps: u32,
+    /// Trajectory of the current rep, for tempo analysis.
+    samples: Vec<(i64, f32)>,
 }
 
 impl RepCounter {
@@ -71,6 +82,7 @@ impl RepCounter {
             last_value: None,
             last_valid_ts: None,
             reps: 0,
+            samples: Vec::with_capacity(256),
         }
     }
 
@@ -154,6 +166,8 @@ impl RepCounter {
                     self.phase = RepPhase::Moving;
                     self.rep_start = ts;
                     self.deepest = v;
+                    self.samples.clear();
+                    self.samples.push((ts, v));
                     let lockout_ok = s
                         .rest_target
                         .is_none_or(|t| !s.beyond(self.rest_extreme, t));
@@ -163,6 +177,7 @@ impl RepCounter {
             }
             RepPhase::Moving | RepPhase::Peak | RepPhase::Returning => {
                 self.deepest = s.deeper(self.deepest, v);
+                self.samples.push((ts, v));
                 if s.in_rest(v) {
                     return self.finish(v, ts);
                 }
@@ -195,11 +210,17 @@ impl RepCounter {
             return None;
         }
         self.reps += 1;
+        let near = |&&(_, x): &&(i64, f32)| (x - deepest).abs() <= NEAR_DEEPEST;
+        let first_near = self.samples.iter().find(near).map_or(ts, |p| p.0);
+        let last_near = self.samples.iter().rev().find(near).map_or(ts, |p| p.0);
         Some(CounterEvent::Rep {
             duration_ms: duration as u32,
             deepest,
             full_range: s.reached(deepest, s.target),
             too_fast: s.fast_rep_ms > 0 && duration < s.fast_rep_ms as i64,
+            out_ms: (first_near - self.rep_start).max(0) as u32,
+            return_ms: (ts - last_near).max(0) as u32,
+            range_pct: (s.progress(deepest) * 100.0).round() as u8,
         })
     }
 }
@@ -321,6 +342,40 @@ mod tests {
         assert_eq!(c.phase(), RepPhase::Rest);
         c.update(None, t + 2000);
         assert_eq!(c.phase(), RepPhase::Waiting);
+    }
+
+    #[test]
+    fn splits_rep_into_out_and_return() {
+        let mut c = squat_counter();
+        let (_, t) = feed(&mut c, 0, &[(0, 175.0), (600, 175.0)]);
+        // Slow 1.5 s descent, 0.5 s pause, fast 0.6 s ascent.
+        let (ev, _) = feed(
+            &mut c,
+            t,
+            &[
+                (0, 175.0),
+                (1500, 85.0),
+                (500, 85.0),
+                (600, 175.0),
+                (300, 175.0),
+            ],
+        );
+        let Some(CounterEvent::Rep {
+            out_ms,
+            return_ms,
+            range_pct,
+            ..
+        }) = ev
+            .iter()
+            .copied()
+            .find(|e| matches!(e, CounterEvent::Rep { .. }))
+        else {
+            panic!("{ev:?}")
+        };
+        // Leaves the start zone ~0.4 s into the 1.5 s descent.
+        assert!(out_ms > 800 && out_ms < 1300, "out {out_ms}");
+        assert!(return_ms > 300 && return_ms < 600, "return {return_ms}");
+        assert_eq!(range_pct, 100);
     }
 
     #[test]

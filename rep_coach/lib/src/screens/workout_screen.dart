@@ -7,29 +7,39 @@ import '../app.dart';
 import '../pose/camera_pose_source.dart';
 import '../pose/demo_pose_source.dart';
 import '../pose/pose_source.dart';
+import '../rust/api/health.dart';
 import '../rust/api/types.dart';
+import '../services/heart_rate.dart';
 import '../util/exercise_ui.dart';
 import '../widgets/cue_banner.dart';
 import '../widgets/rep_ring.dart';
 import '../widgets/skeleton_painter.dart';
 import '../workout/workout_controller.dart';
+import '../workout/workout_plan.dart';
 import 'summary_screen.dart';
 
-/// Live workout: camera preview, skeleton overlay, rep counter and coach.
+/// Live workout: camera preview, skeleton overlay, rep counter, timeline
+/// (countdown, sets, rest, AMRAP clock, Tabata rounds), heart rate and coach.
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({
     super.key,
     required this.info,
-    required this.target,
+    required this.plan,
     required this.demo,
     required this.voiceEnabled,
+    this.returnResult = false,
+    this.programLabel,
     this.sourceOverride,
   });
 
   final ExerciseInfo info;
-  final int target;
+  final WorkoutPlan plan;
   final bool demo;
   final bool voiceEnabled;
+
+  /// Pop with the [WorkoutResult] instead of showing the summary (programs).
+  final bool returnResult;
+  final String? programLabel;
 
   /// For tests: use this pose source instead of the camera / demo.
   final PoseSource? sourceOverride;
@@ -43,6 +53,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   WorkoutController? _controller;
   bool _finishing = false;
   bool _celebrationDismissed = false;
+  HeartRateMonitor? _demoHr;
 
   bool get _demo => widget.demo || !Services.of(context).cameraAvailable;
 
@@ -61,16 +72,35 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final source =
         widget.sourceOverride ??
         (_demo ? DemoPoseSource(widget.info.kind) : CameraPoseSource());
+    // Use the real sensor if one is paired; demos get a simulated heart.
+    HeartRateMonitor? hr;
+    if (services.heartRate.connection == HrConnection.connected) {
+      hr = services.heartRate;
+    } else if (_demo) {
+      hr = services.demoHeartRate;
+      _demoHr = hr;
+      unawaited(hr.connect(hr.devices.first));
+    }
     final controller = WorkoutController(
       info: widget.info,
-      target: widget.target,
+      plan: widget.plan,
       source: source,
       voice: voice,
+      heartRate: hr,
+      profile: services.social.profile,
     );
+    controller.addListener(_onUpdate);
     _controller = controller;
     unawaited(voice.init());
     unawaited(controller.start());
     unawaited(_setWakelock(true));
+  }
+
+  void _onUpdate() {
+    final c = _controller;
+    if (c != null && c.autoFinished && !_finishing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
+    }
   }
 
   Future<void> _setWakelock(bool on) async {
@@ -101,22 +131,25 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_setWakelock(false));
+    _controller?.removeListener(_onUpdate);
     _controller?.dispose();
+    unawaited(_demoHr?.disconnect());
     super.dispose();
   }
 
   Future<void> _finish() async {
     final c = _controller;
-    if (c == null || _finishing) return;
+    if (c == null || _finishing || !mounted) return;
     setState(() => _finishing = true);
-    final summary = c.finish();
+    final result = c.finish();
+    if (widget.returnResult) {
+      Navigator.of(context).pop(result);
+      return;
+    }
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => SummaryScreen(
-          info: widget.info,
-          summary: summary,
-          target: widget.target,
-          durationMs: c.elapsed.inMilliseconds,
+          result: result,
           demo: _demo,
           voiceEnabled: widget.voiceEnabled,
         ),
@@ -148,6 +181,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
               ),
               SafeArea(child: _hud(context, c)),
+              if (c.phase == WorkoutPhase.countdown && c.feedback != null)
+                _BigOverlay(
+                  title: 'GET READY',
+                  value: '${c.secondsLeft ?? ''}',
+                  subtitle: widget.plan.describe(widget.info),
+                ),
+              if (c.phase == WorkoutPhase.rest)
+                _BigOverlay(
+                  title: 'REST',
+                  value: formatClock((c.secondsLeft ?? 0) * 1000),
+                  subtitle: widget.plan.mode == WorkoutMode.tabata
+                      ? 'Next: round ${c.block + 1} of ${widget.plan.rounds}'
+                      : 'Next: set ${c.block + 1} of ${widget.plan.sets} · last set ${_value(c.blockResults.last)}',
+                ),
             ],
           );
         },
@@ -155,18 +202,40 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     );
   }
 
+  String _value(int v) => widget.info.isTimed ? formatClock(v) : '$v reps';
+
   Widget _hud(BuildContext context, WorkoutController c) {
     final info = widget.info;
+    final plan = widget.plan;
     final fb = c.feedback;
     final color = exerciseColor(info.kind);
     final timed = info.isTimed;
-    final count = timed ? formatClock(c.holdMs) : '${c.reps}';
-    final label = timed
-        ? 'of ${formatClock(widget.target * 1000)}'
-        : 'of ${widget.target}';
-    final ring = timed
-        ? (c.holdMs / (widget.target * 1000)).clamp(0.0, 1.0)
-        : (fb?.progress ?? 0);
+
+    final (count, label, ring) = switch (plan.mode) {
+      WorkoutMode.target => (
+        timed ? formatClock(c.blockValue) : '${c.blockValue}',
+        timed ? 'of ${formatClock(plan.target * 1000)}' : 'of ${plan.target}',
+        timed
+            ? (c.blockValue / (plan.target * 1000)).clamp(0.0, 1.0)
+            : (fb?.progress ?? 0.0),
+      ),
+      WorkoutMode.amrap => (
+        '${c.workValue}',
+        c.phase == WorkoutPhase.work
+            ? '${formatClock((c.secondsLeft ?? 0) * 1000)} left'
+            : 'reps',
+        c.phase == WorkoutPhase.work
+            ? 1 - ((c.secondsLeft ?? 0) / plan.timeCapSeconds).clamp(0.0, 1.0)
+            : 0.0,
+      ),
+      WorkoutMode.tabata => (
+        '${c.blockValue}',
+        'round ${(c.block + 1).clamp(1, plan.rounds)}/${plan.rounds}',
+        c.phase == WorkoutPhase.work
+            ? 1 - ((c.secondsLeft ?? 0) / plan.workSeconds).clamp(0.0, 1.0)
+            : 0.0,
+      ),
+    };
 
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -193,17 +262,28 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         shadows: [Shadow(blurRadius: 6)],
                       ),
                     ),
-                    if (_demo)
-                      const Text(
-                        'DEMO · synthetic athlete',
-                        style: TextStyle(
-                          color: Colors.amberAccent,
-                          fontSize: 12,
-                        ),
+                    Text(
+                      [
+                        if (widget.programLabel != null) widget.programLabel!,
+                        if (plan.mode == WorkoutMode.target && plan.sets > 1)
+                          'Set ${(c.block + 1).clamp(1, plan.sets)} of ${plan.sets}',
+                        if (_demo) 'DEMO',
+                      ].join(' · '),
+                      style: TextStyle(
+                        color: _demo ? Colors.amberAccent : Colors.white70,
+                        fontSize: 12,
                       ),
+                    ),
                   ],
                 ),
               ),
+              if (c.bpm != null) ...[
+                _HrPill(
+                  bpm: c.bpm!,
+                  maxHr: Services.of(context).social.profile.maxHr,
+                ),
+                const SizedBox(width: 8),
+              ],
               _RoundButton(
                 icon: c.voice.enabled ? Icons.volume_up : Icons.volume_off,
                 tooltip: c.voice.enabled ? 'Mute coach' : 'Unmute coach',
@@ -252,10 +332,106 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           FilledButton.icon(
             onPressed: _finishing ? null : _finish,
             icon: const Icon(Icons.stop_rounded),
-            label: const Text('Finish'),
+            label: Text(widget.returnResult ? 'Next' : 'Finish'),
             style: FilledButton.styleFrom(backgroundColor: color),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HrPill extends StatelessWidget {
+  const _HrPill({required this.bpm, required this.maxHr});
+  final int bpm;
+  final int maxHr;
+
+  @override
+  Widget build(BuildContext context) {
+    final zone = heartRateZone(bpm: bpm, maxHr: maxHr);
+    final color = hrZoneColors[(zone - 1).clamp(0, 4)];
+    return Container(
+      key: const Key('hr-pill'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color, width: 2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.favorite, color: color, size: 16),
+          const SizedBox(width: 4),
+          Text(
+            '$bpm',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            ' Z$zone',
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BigOverlay extends StatelessWidget {
+  const _BigOverlay({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+  });
+  final String title;
+  final String value;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ColoredBox(
+          color: Colors.black54,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    letterSpacing: 4,
+                    fontSize: 16,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 96,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -308,7 +484,7 @@ class _LiveInfo extends StatelessWidget {
               ],
             ),
             Text(
-              'Tempo ${formatSeconds(rep.durationMs)}',
+              '↓ ${formatSeconds(rep.outMs)}  ↑ ${formatSeconds(rep.returnMs)}  · ${rep.rangePct}% range',
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),
           ] else
@@ -320,7 +496,7 @@ class _LiveInfo extends StatelessWidget {
             ),
           const SizedBox(height: 4),
           Text(
-            'Time ${formatClock(controller.elapsed.inMilliseconds)}',
+            'Time ${formatClock(controller.elapsedMs)}',
             style: const TextStyle(color: Colors.white54, fontSize: 12),
           ),
         ],

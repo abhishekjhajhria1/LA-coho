@@ -59,6 +59,7 @@ class ScriptedPoseSource implements PoseSource {
           landmarks: f.landmarks,
           timestampMs: t,
           mapper: (x, y, c) => Offset(x * c.width / w, y * c.height / h),
+          imageSize: Size(w, h),
         ),
       );
       t += 33;

@@ -11,6 +11,7 @@ class PoseFrame {
     required this.landmarks,
     required this.timestampMs,
     required this.mapper,
+    this.imageSize = const Size(720, 1280),
   });
 
   /// 33 x (x, y, z, likelihood), or `null` when nobody was detected.
@@ -19,6 +20,10 @@ class PoseFrame {
   /// Monotonic milliseconds since the source started.
   final int timestampMs;
   final PointMapper mapper;
+
+  /// Size of the upright (display-oriented) image: passing it to [mapper]
+  /// maps landmarks without distortion.
+  final Size imageSize;
 }
 
 /// Something that produces poses: the camera + ML Kit, or the demo figure.

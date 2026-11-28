@@ -14,6 +14,10 @@ class WorkoutRecord {
     required this.averageQuality,
     required this.durationMs,
     required this.target,
+    this.calories = 0,
+    this.averageBpm,
+    this.maxBpm,
+    this.mode = 'target',
   });
 
   final ExerciseKind exercise;
@@ -23,6 +27,12 @@ class WorkoutRecord {
   final double averageQuality;
   final int durationMs;
   final int target;
+  final double calories;
+  final double? averageBpm;
+  final int? maxBpm;
+
+  /// Workout mode label (`target`, `amrap`, `tabata`).
+  final String mode;
 
   Map<String, Object?> toJson() => {
     'exercise': exercise.name,
@@ -32,6 +42,10 @@ class WorkoutRecord {
     'averageQuality': averageQuality,
     'durationMs': durationMs,
     'target': target,
+    'calories': calories,
+    'averageBpm': averageBpm,
+    'maxBpm': maxBpm,
+    'mode': mode,
   };
 
   /// Returns `null` for malformed or unknown entries instead of throwing.
@@ -51,6 +65,10 @@ class WorkoutRecord {
       averageQuality: (json['averageQuality'] as num?)?.toDouble() ?? 0,
       durationMs: asInt(json['durationMs']),
       target: asInt(json['target']),
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+      averageBpm: (json['averageBpm'] as num?)?.toDouble(),
+      maxBpm: (json['maxBpm'] as num?)?.toInt(),
+      mode: json['mode'] as String? ?? 'target',
     );
   }
 }

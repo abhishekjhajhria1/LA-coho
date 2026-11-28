@@ -3,13 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../rust/api/exercises.dart';
 import '../rust/api/types.dart';
-import '../services/history_store.dart';
 import '../util/exercise_ui.dart';
+import '../widgets/readiness_card.dart';
 import 'exercise_detail_screen.dart';
-import 'history_screen.dart';
+import 'programs.dart';
 
+/// The Train tab: readiness, programs and the exercise library.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.refresh});
+
+  final ValueNotifier<int> refresh;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -17,171 +20,226 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final List<ExerciseInfo> _exercises = listExercises();
-  List<WorkoutRecord> _history = const [];
+  ExerciseCategory? _category;
+  ProgressReport? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refresh.addListener(_loadProgress);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadHistory();
+    _loadProgress();
   }
 
-  Future<void> _loadHistory() async {
-    final records = await Services.of(context).history.load();
-    if (mounted) setState(() => _history = records);
+  @override
+  void dispose() {
+    widget.refresh.removeListener(_loadProgress);
+    super.dispose();
+  }
+
+  Future<void> _loadProgress() async {
+    final report = await Services.of(context).progress.report();
+    if (mounted) setState(() => _progress = report);
   }
 
   Future<void> _open(Widget screen) async {
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => screen));
-    _loadHistory();
+    widget.refresh.value++;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              floating: true,
-              title: const Text(
-                'Rep Coach',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: 'History',
-                  icon: const Icon(Icons.history),
-                  onPressed: () => _open(const HistoryScreen()),
+    final name = Services.of(context).social.profile.name;
+    final shown = _category == null
+        ? _exercises
+        : _exercises.where((e) => e.category == _category).toList();
+    final p = _progress;
+    return SafeArea(
+      child: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            floating: true,
+            title: Text(
+              name.isEmpty ? 'Rep Coach' : 'Hey $name 👋',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            actions: [
+              if (p != null) ...[
+                _Pill(
+                  icon: '🔥',
+                  text: '${p.currentStreakDays}',
+                  tooltip: 'Day streak',
                 ),
+                const SizedBox(width: 6),
+                _Pill(icon: '⚡', text: 'Lv ${p.level}', tooltip: p.levelName),
+                const SizedBox(width: 12),
               ],
+            ],
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverToBoxAdapter(
+              child: ReadinessCard(refresh: widget.refresh),
             ),
-            SliverPadding(
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                'Programs',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 140,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                itemCount: presetPrograms.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, i) {
+                  final program = presetPrograms[i];
+                  return _ProgramCard(
+                    program: program,
+                    onTap: () => _open(ProgramScreen(program: program)),
+                  );
+                },
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                'Exercises',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverToBoxAdapter(child: _WeekCard(history: _history)),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-              sliver: SliverToBoxAdapter(
-                child: Text(
-                  'Choose an exercise',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              child: Row(
+                children: [
+                  for (final c in [null, ...ExerciseCategory.values])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(categoryLabel(c)),
+                        selected: _category == c,
+                        onSelected: (_) => setState(() => _category = c),
+                      ),
+                    ),
+                ],
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 240,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: 200,
-                ),
-                itemCount: _exercises.length,
-                itemBuilder: (context, i) => _ExerciseCard(
-                  info: _exercises[i],
-                  onTap: () => _open(ExerciseDetailScreen(info: _exercises[i])),
-                ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 240,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 200,
+              ),
+              itemCount: shown.length,
+              itemBuilder: (context, i) => _ExerciseCard(
+                info: shown[i],
+                onTap: () => _open(ExerciseDetailScreen(info: shown[i])),
               ),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.icon, required this.text, required this.tooltip});
+  final String icon;
+  final String text;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFF161C22),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          '$icon $text',
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
     );
   }
 }
 
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({required this.history});
-
-  final List<WorkoutRecord> history;
+class _ProgramCard extends StatelessWidget {
+  const _ProgramCard({required this.program, required this.onTap});
+  final Program program;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final weekStart = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).subtract(Duration(days: now.weekday - 1));
-    final week = history.where((r) => !r.timestamp.isBefore(weekStart));
-    final reps = week.fold<int>(0, (sum, r) => sum + r.reps);
-    final holdSeconds = week.fold<int>(0, (sum, r) => sum + r.holdMs) ~/ 1000;
-    final theme = Theme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF00C2A8), Color(0xFF0077B6)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Your AI training partner',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
+    return Material(
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          width: 220,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [program.color, program.color.withValues(alpha: 0.45)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Prop up your phone, step back, and I\'ll count every rep and '
-            'coach your form out loud.',
-            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: 16),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Stat(value: '${week.length}', label: 'workouts\nthis week'),
-              _Stat(value: '$reps', label: 'reps\nthis week'),
-              _Stat(
-                value: formatClock(holdSeconds * 1000),
-                label: 'plank\nthis week',
+              Text(program.emoji, style: const TextStyle(fontSize: 26)),
+              const Spacer(),
+              Text(
+                program.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              Text(
+                '${program.steps.length} moves · ~${program.estimatedMinutes} min',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -256,9 +314,17 @@ class _ExerciseCard extends StatelessWidget {
                     color: Colors.white54,
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    cameraViewLabel(info.cameraView),
-                    style: const TextStyle(fontSize: 12, color: Colors.white54),
+                  Expanded(
+                    child: Text(
+                      info.isTimed
+                          ? 'Timed hold'
+                          : cameraViewLabel(info.cameraView),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white54,
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -1,20 +1,65 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data' show Uint16List;
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart' show Int64List;
 import 'package:material_ui/material_ui.dart';
 
 import '../pose/pose_source.dart';
+import '../rust/api/health.dart' as health;
 import '../rust/api/session.dart';
 import '../rust/api/types.dart';
+import '../services/heart_rate.dart';
+import '../services/profile_store.dart';
 import '../services/voice_coach.dart';
+import 'workout_plan.dart';
 
-/// Glue between a [PoseSource], the Rust [RepSession] and the voice coach.
-/// Widgets listen to it for the latest frame and feedback.
+/// Everything a finished workout produced.
+class WorkoutResult {
+  const WorkoutResult({
+    required this.info,
+    required this.plan,
+    required this.summary,
+    required this.reps,
+    required this.holdMs,
+    required this.blockResults,
+    required this.durationMs,
+    required this.startedAt,
+    required this.heartRate,
+    required this.calories,
+    required this.bestPose,
+  });
+
+  final ExerciseInfo info;
+  final WorkoutPlan plan;
+  final SessionSummary summary;
+
+  /// Reps counted during work blocks.
+  final int reps;
+  final int holdMs;
+
+  /// Reps (or hold ms for timed exercises) per set / round.
+  final List<int> blockResults;
+  final int durationMs;
+  final DateTime startedAt;
+  final HeartRateStats? heartRate;
+  final double calories;
+
+  /// The deepest frame of the best rep, for share-card skeleton art.
+  final PoseFrame? bestPose;
+}
+
+/// Glue between a [PoseSource], the Rust [RepSession], the workout timeline
+/// (countdown, sets, rest, AMRAP clock, Tabata rounds), heart rate and the
+/// voice coach. Widgets listen to it.
 class WorkoutController extends ChangeNotifier {
   WorkoutController({
     required this.info,
-    required this.target,
+    required this.plan,
     required this.source,
     required this.voice,
+    this.heartRate,
+    this.profile = const UserProfile(),
     SessionConfig? config,
   }) : _session = RepSession(
          exercise: info.kind,
@@ -22,16 +67,17 @@ class WorkoutController extends ChangeNotifier {
        );
 
   final ExerciseInfo info;
-
-  /// Reps per set, or seconds for timed exercises.
-  final int target;
+  final WorkoutPlan plan;
   final PoseSource source;
   final VoiceCoach voice;
+  final HeartRateMonitor? heartRate;
+  final UserProfile profile;
   final RepSession _session;
 
   StreamSubscription<PoseFrame>? _sub;
   bool _started = false;
   bool _disposed = false;
+  final DateTime startedAt = DateTime.now();
 
   PoseFrame? frame;
   FrameFeedback? feedback;
@@ -42,29 +88,192 @@ class WorkoutController extends ChangeNotifier {
 
   /// The last completed rep (for the "rep quality" flash).
   RepEvent? lastRep;
-  bool targetReached = false;
-  int _lastAnnouncedHoldSecond = 0;
-  final _elapsed = Stopwatch();
-
   static const cueDisplayTime = Duration(seconds: 3);
 
-  int get reps => feedback?.reps ?? 0;
+  // Timeline (driven by frame timestamps so it pauses with the camera).
+  int? _t0;
+  int _now = 0;
+  WorkoutPhase phase = WorkoutPhase.countdown;
+  int block = 0; // current set / round, 0-based
+  int _phaseStart = 0;
+  int _blockBaseline = 0;
+  final List<int> blockResults = [];
+  int _lastSpokenSecond = -1;
+  int _lastHoldAnnounce = 0;
+
+  /// Set when the plan finished on its own (AMRAP/Tabata time is up).
+  bool autoFinished = false;
+
+  /// The last set's target was reached (target mode).
+  bool targetReached = false;
+
+  // Heart rate.
+  final List<int> _hrTimes = [];
+  final List<int> _hrValues = [];
+  int? get bpm => heartRate?.bpm;
+
+  // Best rep pose capture.
+  PoseFrame? _repPeakFrame;
+  double _repPeakProgress = -1;
+  PoseFrame? bestPose;
+  int _bestPoseQuality = -1;
+
+  int get totalReps => feedback?.reps ?? 0;
   int get holdMs => feedback?.holdMs ?? 0;
-  Duration get elapsed => _elapsed.elapsed;
+  int get _engineValue => info.isTimed ? holdMs : totalReps;
   String? get error => source.error;
+  int get elapsedMs => _t0 == null ? 0 : _now - _t0!;
+
+  /// Reps (or hold ms) in the current block.
+  int get blockValue => phase == WorkoutPhase.work
+      ? math.max(0, _engineValue - _blockBaseline)
+      : (blockResults.isNotEmpty ? blockResults.last : 0);
+
+  /// Work done in all blocks so far.
+  int get workValue =>
+      blockResults.fold(0, (a, b) => a + b) +
+      (phase == WorkoutPhase.work ? blockValue : 0);
+
+  /// Seconds left in the current timed phase, if any.
+  int? get secondsLeft {
+    final len = _phaseLengthMs;
+    if (len == null) return null;
+    return ((len - (_now - _phaseStart)) / 1000).ceil().clamp(0, 9999);
+  }
+
+  int? get _phaseLengthMs => switch ((phase, plan.mode)) {
+    (WorkoutPhase.countdown, _) => plan.countdownSeconds * 1000,
+    (WorkoutPhase.rest, WorkoutMode.tabata) => plan.roundRestSeconds * 1000,
+    (WorkoutPhase.rest, _) => plan.restSeconds * 1000,
+    (WorkoutPhase.work, WorkoutMode.amrap) => plan.timeCapSeconds * 1000,
+    (WorkoutPhase.work, WorkoutMode.tabata) => plan.workSeconds * 1000,
+    _ => null,
+  };
 
   Future<void> start() async {
     if (_started) return;
     _started = true;
+    heartRate?.addListener(_onHeartRate);
     await source.start();
     if (_disposed) return;
     _sub = source.frames.listen(_onFrame);
-    _elapsed.start();
     notifyListeners();
+  }
+
+  void _onHeartRate() {
+    final b = heartRate?.bpm;
+    if (b == null || _t0 == null) return;
+    _hrTimes.add(elapsedMs);
+    _hrValues.add(b);
+  }
+
+  void _say(String text, [SpeechPriority p = SpeechPriority.high]) =>
+      voice.say(text, priority: p);
+
+  void _beginPhase(WorkoutPhase next) {
+    phase = next;
+    _phaseStart = _now;
+    _lastSpokenSecond = -1;
+    if (next == WorkoutPhase.work) {
+      _blockBaseline = _engineValue;
+      _lastHoldAnnounce = 0;
+      _say(switch (plan.mode) {
+        WorkoutMode.target when plan.sets > 1 => 'Set ${block + 1}. Go!',
+        WorkoutMode.tabata when block > 0 => 'Round ${block + 1}. Work!',
+        WorkoutMode.tabata => 'Work!',
+        _ => 'Go!',
+      });
+    } else if (next == WorkoutPhase.rest) {
+      _say(
+        plan.mode == WorkoutMode.tabata
+            ? 'Rest'
+            : 'Rest. Next set in ${plan.restSeconds} seconds',
+      );
+    }
+    heartRate?.setEffort(switch (next) {
+      WorkoutPhase.work => 0.8,
+      WorkoutPhase.rest => 0.35,
+      _ => 0.15,
+    });
+  }
+
+  void _endBlock() {
+    blockResults.add(math.max(0, _engineValue - _blockBaseline));
+    block++;
+    if (block < plan.blocks) {
+      _beginPhase(WorkoutPhase.rest);
+      return;
+    }
+    phase = WorkoutPhase.done;
+    _phaseStart = _now;
+    heartRate?.setEffort(0.15);
+    if (plan.mode == WorkoutMode.target) {
+      targetReached = true;
+      _say(
+        plan.sets > 1
+            ? 'All sets done. Great work!'
+            : 'Set complete, great work!',
+      );
+    } else {
+      autoFinished = true;
+      final total = blockResults.fold(0, (a, b) => a + b);
+      _say(
+        plan.mode == WorkoutMode.amrap
+            ? 'Time! $total reps.'
+            : 'Done! $total reps in total.',
+      );
+    }
+  }
+
+  void _tickTimeline() {
+    final len = _phaseLengthMs;
+    final inPhase = _now - _phaseStart;
+    if (len != null) {
+      final left = ((len - inPhase) / 1000).ceil();
+      final timedPhase =
+          phase != WorkoutPhase.work || plan.mode != WorkoutMode.target;
+      if (timedPhase && left != _lastSpokenSecond && left > 0) {
+        _lastSpokenSecond = left;
+        if (left <= 3) {
+          _say('$left');
+        } else if (phase == WorkoutPhase.work &&
+            plan.mode == WorkoutMode.amrap &&
+            left == 10) {
+          _say('10 seconds left');
+        }
+      }
+    }
+    switch (phase) {
+      case WorkoutPhase.countdown:
+      case WorkoutPhase.rest:
+        if (len != null && inPhase >= len) _beginPhase(WorkoutPhase.work);
+      case WorkoutPhase.work:
+        if (plan.mode == WorkoutMode.target) {
+          final goal = info.isTimed ? plan.target * 1000 : plan.target;
+          if (blockValue >= goal) _endBlock();
+        } else if (len != null && inPhase >= len) {
+          _endBlock();
+        }
+      case WorkoutPhase.done:
+        break;
+    }
   }
 
   void _onFrame(PoseFrame f) {
     if (_disposed) return;
+    final first = _t0 == null;
+    _t0 ??= f.timestampMs;
+    _now = f.timestampMs;
+    if (first) {
+      if (plan.countdownSeconds <= 0) {
+        _beginPhase(WorkoutPhase.work);
+      } else {
+        phase = WorkoutPhase.countdown;
+        _phaseStart = _now;
+        heartRate?.setEffort(0.15);
+      }
+    }
+
     final landmarks = f.landmarks;
     final fb = landmarks == null
         ? _session.processEmptyFrame(timestampMs: f.timestampMs)
@@ -74,18 +283,19 @@ class WorkoutController extends ChangeNotifier {
           );
     frame = f;
     feedback = fb;
+    _trackBestPose(f, fb);
 
     final rep = fb.repEvent;
     if (rep != null) {
       lastRep = rep;
-      _announceRep(rep);
+      if (phase == WorkoutPhase.work) _announceRep(rep);
     }
     for (final c in fb.cues) {
       cue = c;
       _cueShownAt = DateTime.now();
-      voice.say(
+      _say(
         c.message,
-        priority: c.severity == CueSeverity.warning
+        c.severity == CueSeverity.warning
             ? SpeechPriority.normal
             : SpeechPriority.low,
       );
@@ -95,40 +305,51 @@ class WorkoutController extends ChangeNotifier {
         DateTime.now().difference(_cueShownAt!) > cueDisplayTime) {
       cue = null;
     }
-    if (info.isTimed) _announceHold(fb.holdMs);
+    if (info.isTimed && phase == WorkoutPhase.work) _announceHold();
+    _tickTimeline();
     notifyListeners();
   }
 
-  void _announceRep(RepEvent rep) {
-    final n = rep.repNumber;
-    if (!targetReached && n >= target) {
-      targetReached = true;
-      voice.say('$n. Set complete, great work!', priority: SpeechPriority.high);
-      return;
+  void _trackBestPose(PoseFrame f, FrameFeedback fb) {
+    final active = switch (fb.phase) {
+      RepPhase.moving ||
+      RepPhase.peak ||
+      RepPhase.returning ||
+      RepPhase.holding => true,
+      _ => false,
+    };
+    if (active && f.landmarks != null && fb.progress > _repPeakProgress) {
+      _repPeakProgress = fb.progress;
+      _repPeakFrame = f;
     }
-    // Fast movements (jumping jacks) only get every 5th rep announced.
-    final fast = rep.durationMs < 1200;
-    if (!fast || n % 5 == 0) {
-      voice.say('$n', priority: SpeechPriority.high);
+    final rep = fb.repEvent;
+    if (rep != null) {
+      if (rep.quality >= _bestPoseQuality && _repPeakFrame != null) {
+        _bestPoseQuality = rep.quality;
+        bestPose = _repPeakFrame;
+      }
+      _repPeakProgress = -1;
+      _repPeakFrame = null;
+    } else if (info.isTimed && fb.phase == RepPhase.holding) {
+      bestPose = _repPeakFrame ?? bestPose;
     }
   }
 
-  void _announceHold(int holdMs) {
-    final seconds = holdMs ~/ 1000;
-    if (!targetReached && seconds >= target) {
-      targetReached = true;
-      _lastAnnouncedHoldSecond = seconds;
-      voice.say(
-        '$seconds seconds. Target reached, great work!',
-        priority: SpeechPriority.high,
-      );
-      return;
-    }
-    if (seconds > 0 &&
-        seconds % 10 == 0 &&
-        seconds != _lastAnnouncedHoldSecond) {
-      _lastAnnouncedHoldSecond = seconds;
-      voice.say('$seconds seconds', priority: SpeechPriority.high);
+  void _announceRep(RepEvent rep) {
+    final n = blockValue;
+    // Reaching the target is announced by _endBlock.
+    if (plan.mode == WorkoutMode.target && n >= plan.target) return;
+    final fast = rep.durationMs < 1200;
+    if (n > 0 && (!fast || n % 5 == 0)) _say('$n');
+  }
+
+  void _announceHold() {
+    final seconds = blockValue ~/ 1000;
+    if (seconds > 0 && seconds % 10 == 0 && seconds != _lastHoldAnnounce) {
+      _lastHoldAnnounce = seconds;
+      if (plan.mode != WorkoutMode.target || seconds < plan.target) {
+        _say('$seconds seconds');
+      }
     }
   }
 
@@ -145,19 +366,59 @@ class WorkoutController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops analysis and returns the session statistics.
-  SessionSummary finish() {
-    _elapsed.stop();
+  /// Stops analysis and returns the results.
+  WorkoutResult finish() {
     unawaited(_sub?.cancel());
     _sub = null;
+    heartRate?.removeListener(_onHeartRate);
     unawaited(voice.stop());
-    return _session.summary();
+    if (phase == WorkoutPhase.work) {
+      blockResults.add(math.max(0, _engineValue - _blockBaseline));
+      phase = WorkoutPhase.done;
+    }
+    final summary = _session.summary();
+    final hr = _hrValues.length >= 2
+        ? health.analyzeHeartRate(
+            timestampsMs: Int64List.fromList(_hrTimes),
+            bpm: Uint16List.fromList(_hrValues),
+            maxHr: profile.maxHr,
+          )
+        : null;
+    final activeMs = math.max(
+      summary.activeMs,
+      elapsedMs - plan.countdownSeconds * 1000,
+    );
+    final calories = health.estimateCalories(
+      input: CalorieInput(
+        met: info.met,
+        activeMs: math.max(0, activeMs),
+        weightKg: profile.weightKg,
+        age: profile.age,
+        sex: profile.sex,
+        averageBpm: hr?.averageBpm,
+      ),
+    );
+    final work = blockResults.fold(0, (a, b) => a + b);
+    return WorkoutResult(
+      info: info,
+      plan: plan,
+      summary: summary,
+      reps: info.isTimed ? 0 : work,
+      holdMs: info.isTimed ? work : 0,
+      blockResults: List.unmodifiable(blockResults),
+      durationMs: elapsedMs,
+      startedAt: startedAt,
+      heartRate: hr,
+      calories: calories,
+      bestPose: bestPose,
+    );
   }
 
   @override
   void dispose() {
     _disposed = true;
     _sub?.cancel();
+    heartRate?.removeListener(_onHeartRate);
     unawaited(source.dispose());
     unawaited(voice.stop());
     _session.dispose();

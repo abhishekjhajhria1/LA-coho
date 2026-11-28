@@ -4,26 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../rust/api/types.dart';
-import '../services/history_store.dart';
+import '../services/social_api.dart';
+import '../services/workout_saver.dart';
 import '../util/exercise_ui.dart';
+import '../workout/workout_controller.dart';
+import 'share_card_screen.dart';
 import 'workout_screen.dart';
 
-/// End-of-workout report with stats, per-rep form scores and coaching tips.
+/// End-of-workout report: rewards, stats, heart rate, per-rep form scores,
+/// coaching tips, share card and posting to the community.
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({
     super.key,
-    required this.info,
-    required this.summary,
-    required this.target,
-    required this.durationMs,
+    required this.result,
     required this.demo,
     required this.voiceEnabled,
   });
 
-  final ExerciseInfo info;
-  final SessionSummary summary;
-  final int target;
-  final int durationMs;
+  final WorkoutResult result;
   final bool demo;
   final bool voiceEnabled;
 
@@ -33,37 +31,27 @@ class SummaryScreen extends StatefulWidget {
 
 class _SummaryScreenState extends State<SummaryScreen> {
   bool _saved = false;
+  WorkoutRewards? _rewards;
+  bool _posted = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_saved) return;
     _saved = true;
-    final s = widget.summary;
-    // Demo sessions are not real workouts, so they don't go into history.
-    if (!widget.demo && (s.reps > 0 || s.holdMs > 0)) {
-      unawaited(
-        Services.of(context).history.add(
-          WorkoutRecord(
-            exercise: widget.info.kind,
-            timestamp: DateTime.now(),
-            reps: s.reps,
-            holdMs: s.holdMs,
-            averageQuality: s.averageQuality,
-            durationMs: widget.durationMs,
-            target: widget.target,
-          ),
-        ),
-      );
-    }
+    saveWorkout(Services.of(context), widget.result, demo: widget.demo).then((
+      r,
+    ) {
+      if (mounted) setState(() => _rewards = r);
+    });
   }
 
   void _again() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => WorkoutScreen(
-          info: widget.info,
-          target: widget.target,
+          info: widget.result.info,
+          plan: widget.result.plan,
           demo: widget.demo,
           voiceEnabled: widget.voiceEnabled,
         ),
@@ -71,14 +59,69 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
   }
 
+  void _shareCard() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ShareCardScreen(result: widget.result, rewards: _rewards),
+      ),
+    );
+  }
+
+  Future<void> _post() async {
+    final social = Services.of(context).social;
+    final api = social.api;
+    if (api == null || !social.signedIn) return;
+    final caption = await showDialog<String>(
+      context: context,
+      builder: (context) => _CaptionDialog(hint: 'How did it feel?'),
+    );
+    if (caption == null || !mounted) return;
+    final r = widget.result;
+    final rewards = _rewards;
+    try {
+      await api.post(
+        ActivityDraft(
+          exercise: r.info.kind,
+          title: '${r.info.name} · ${r.plan.describe(r.info)}',
+          caption: caption,
+          reps: r.reps,
+          holdMs: r.holdMs,
+          durationMs: r.durationMs,
+          averageQuality: r.summary.averageQuality,
+          calories: r.calories,
+          averageBpm: r.heartRate?.averageBpm,
+          maxBpm: r.heartRate?.maxBpm,
+          badges: rewards?.newBadges.map((b) => b.name).toList() ?? const [],
+          records: rewards?.newRecords.map(recordLabel).toList() ?? const [],
+          repQualities: r.summary.repQualities.toList(),
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _posted = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Posted to your community feed 🎉')),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.summary;
-    final info = widget.info;
+    final r = widget.result;
+    final s = r.summary;
+    final info = r.info;
     final color = exerciseColor(info.kind);
     final timed = info.isTimed;
     final theme = Theme.of(context);
     final hasReps = s.reps > 0;
+    final rewards = _rewards;
+    final hr = r.heartRate;
+    final signedIn = Services.of(context).social.signedIn;
 
     return Scaffold(
       appBar: AppBar(
@@ -90,12 +133,16 @@ class _SummaryScreenState extends State<SummaryScreen> {
         children: [
           _Hero(
             color: color,
-            value: timed ? formatClock(s.holdMs) : '${s.reps}',
+            value: timed ? formatClock(r.holdMs) : '${r.reps}',
             caption: timed
-                ? 'good-form hold · target ${formatClock(widget.target * 1000)}'
-                : 'reps · target ${widget.target}',
-            quality: timed ? null : (hasReps ? s.averageQuality : null),
+                ? 'good-form hold · ${r.plan.describe(info)}'
+                : 'reps · ${r.plan.describe(info)}',
+            quality: timed || !hasReps ? null : s.averageQuality,
           ),
+          if (rewards != null) ...[
+            const SizedBox(height: 12),
+            _RewardsCard(rewards: rewards, info: info),
+          ],
           const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 2,
@@ -104,21 +151,58 @@ class _SummaryScreenState extends State<SummaryScreen> {
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             childAspectRatio: 2.1,
-            children: timed
-                ? [
-                    _Tile('Best hold', formatClock(s.bestHoldMs)),
-                    _Tile('Session time', formatClock(widget.durationMs)),
-                  ]
-                : [
-                    _Tile('Full-range reps', '${s.fullRangeReps}'),
-                    _Tile('Partial attempts', '${s.partialReps}'),
-                    _Tile(
-                      'Average tempo',
-                      hasReps ? formatSeconds(s.averageRepMs) : '–',
-                    ),
-                    _Tile('Session time', formatClock(widget.durationMs)),
-                  ],
+            children: [
+              if (timed) ...[
+                _Tile('Best hold', formatClock(s.bestHoldMs)),
+              ] else ...[
+                _Tile('Full-range reps', '${s.fullRangeReps}'),
+                _Tile('Partial attempts', '${s.partialReps}'),
+                _Tile(
+                  'Tempo ↓ / ↑',
+                  hasReps
+                      ? '${formatSeconds(s.averageOutMs)} / ${formatSeconds(s.averageReturnMs)}'
+                      : '–',
+                ),
+                _Tile(
+                  'Range of motion',
+                  hasReps ? '${s.averageRangePct.round()}%' : '–',
+                ),
+              ],
+              if (info.countsPerSide && (s.leftReps + s.rightReps) > 0)
+                _Tile('Left / right', '${s.leftReps} / ${s.rightReps}'),
+              _Tile('Calories', '${r.calories.round()} kcal'),
+              _Tile('Session time', formatClock(r.durationMs)),
+              if (hr != null)
+                _Tile(
+                  'Heart rate',
+                  '${hr.averageBpm.round()} avg · ${hr.maxBpm} max',
+                ),
+            ],
           ),
+          if (r.blockResults.length > 1) ...[
+            const SizedBox(height: 20),
+            Text(
+              r.plan.blocks == r.plan.sets ? 'Sets' : 'Rounds',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, v) in r.blockResults.indexed)
+                  Chip(
+                    label: Text('${i + 1}: ${timed ? formatClock(v) : '$v'}'),
+                  ),
+              ],
+            ),
+          ],
+          if (hr != null && hr.zoneMs.any((z) => z > 0)) ...[
+            const SizedBox(height: 20),
+            Text('Heart-rate zones', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            _ZoneBars(zoneMs: hr.zoneMs),
+          ],
           if (s.repQualities.isNotEmpty) ...[
             const SizedBox(height: 20),
             Text('Form score per rep', style: theme.textTheme.titleMedium),
@@ -182,24 +266,159 @@ class _SummaryScreenState extends State<SummaryScreen> {
           if (widget.demo) ...[
             const SizedBox(height: 12),
             Text(
-              'This was a demo with a synthetic athlete, so it isn\'t saved to '
-              'your history.',
+              'This was a demo with a synthetic athlete, so it isn\'t saved and earns no XP.',
               style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54),
             ),
           ],
           const SizedBox(height: 20),
           FilledButton.icon(
+            onPressed: _shareCard,
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Create share card'),
+            style: FilledButton.styleFrom(backgroundColor: color),
+          ),
+          if (signedIn && !widget.demo) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _posted ? null : _post,
+              icon: Icon(_posted ? Icons.check : Icons.campaign_outlined),
+              label: Text(_posted ? 'Posted' : 'Post to community'),
+            ),
+          ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
             onPressed: _again,
             icon: const Icon(Icons.replay),
             label: const Text('Go again'),
-            style: FilledButton.styleFrom(backgroundColor: color),
           ),
           const SizedBox(height: 12),
-          OutlinedButton(
+          TextButton(
             onPressed: () =>
                 Navigator.of(context).popUntil((route) => route.isFirst),
             child: const Text('Done'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+String recordLabel(PersonalRecord r) {
+  final name = exerciseName(r.exercise);
+  return switch (r.kind) {
+    RecordKind.mostReps => 'Most $name reps: ${r.value.round()}',
+    RecordKind.longestHold => 'Longest $name: ${formatClock(r.value.round())}',
+    RecordKind.bestForm => 'Best $name form: ${r.value.round()}%',
+  };
+}
+
+class _CaptionDialog extends StatefulWidget {
+  const _CaptionDialog({required this.hint});
+  final String hint;
+
+  @override
+  State<_CaptionDialog> createState() => _CaptionDialogState();
+}
+
+class _CaptionDialogState extends State<_CaptionDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Post to community'),
+    content: TextField(
+      controller: _text,
+      maxLength: 280,
+      maxLines: 3,
+      decoration: InputDecoration(hintText: widget.hint),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _text.text.trim()),
+        child: const Text('Post'),
+      ),
+    ],
+  );
+}
+
+class _RewardsCard extends StatelessWidget {
+  const _RewardsCard({required this.rewards, required this.info});
+  final WorkoutRewards rewards;
+  final ExerciseInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('rewards-card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF3A2A00), Color(0xFF161C22)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0x88FFC53D)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '+${rewards.xpGained} XP',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFFFFC53D),
+                ),
+              ),
+              const Spacer(),
+              if (rewards.streakDays > 0)
+                Text(
+                  '🔥 ${rewards.streakDays}-day streak',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+            ],
+          ),
+          if (rewards.newLevel != null)
+            Text(
+              '⚡ Level up! You reached level ${rewards.newLevel}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          for (final r in rewards.newRecords)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '🏆 New PR · ${recordLabel(r)}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          if (rewards.newBadges.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final b in rewards.newBadges)
+                  Chip(
+                    avatar: Icon(
+                      Icons.military_tech,
+                      color: badgeTierColor(b.tier),
+                    ),
+                    label: Text(b.name),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -307,16 +526,70 @@ class _Tile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
           ),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white60, fontSize: 12),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ZoneBars extends StatelessWidget {
+  const _ZoneBars({required this.zoneMs});
+  final List<int> zoneMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = zoneMs.fold<int>(0, (a, b) => a + b);
+    return Column(
+      children: [
+        for (var z = 4; z >= 0; z--)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 90,
+                  child: Text(
+                    'Z${z + 1} ${hrZoneNames[z]}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? 0 : zoneMs[z] / total,
+                      minHeight: 10,
+                      color: hrZoneColors[z],
+                      backgroundColor: Colors.white10,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    formatClock(zoneMs[z]),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

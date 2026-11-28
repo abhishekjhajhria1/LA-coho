@@ -9,8 +9,10 @@ pub mod counter;
 pub mod exercises;
 pub mod filter;
 pub mod geometry;
+pub mod health;
 pub mod metrics;
 pub mod pose;
+pub mod progress;
 pub mod session;
 pub mod synth;
 

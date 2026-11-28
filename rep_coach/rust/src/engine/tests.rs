@@ -1,6 +1,6 @@
 //! End-to-end tests: synthetic videos of each exercise run through a session.
 
-use super::exercises::ALL;
+use super::exercises::{spec, Mode, ALL};
 use super::pose::{lm, Pose};
 use super::session::{default_config, Session};
 use super::synth::{synth_pose, Flaw, FlawPlan, SynthOptions};
@@ -46,8 +46,18 @@ fn run_with(
 }
 
 fn run(kind: ExerciseKind, opts: SynthOptions, reps: i64) -> Run {
-    let duration = opts.lead_in_ms + opts.period_ms * reps + 600;
+    // A short tail lets the last rep finish without starting another one.
+    let tail = (opts.period_ms / 5).min(600);
+    let duration = opts.lead_in_ms + opts.period_ms * reps + tail;
     run_with(kind, opts, duration, |_| {})
+}
+
+fn is_hold(kind: ExerciseKind) -> bool {
+    matches!(spec(kind).mode, Mode::Hold(_))
+}
+
+fn rep_exercises() -> impl Iterator<Item = ExerciseKind> {
+    ALL.into_iter().filter(|k| !is_hold(*k))
 }
 
 fn noisy(kind: ExerciseKind) -> SynthOptions {
@@ -66,7 +76,7 @@ fn always(kind: ExerciseKind, flaw: Flaw) -> SynthOptions {
 
 #[test]
 fn counts_clean_reps_for_every_exercise() {
-    for kind in ALL.into_iter().filter(|k| *k != ExerciseKind::Plank) {
+    for kind in rep_exercises() {
         let r = run(kind, noisy(kind), 5);
         let s = r.session.summary();
         assert_eq!(s.reps, 5, "{kind:?}: {s:?}");
@@ -97,7 +107,7 @@ fn great_form_after_clean_streak() {
 
 #[test]
 fn shallow_reps_are_not_counted_and_get_coached() {
-    for kind in ALL.into_iter().filter(|k| *k != ExerciseKind::Plank) {
+    for kind in rep_exercises() {
         let r = run(kind, always(kind, Flaw::Shallow), 4);
         let s = r.session.summary();
         assert_eq!(s.reps, 0, "{kind:?}: {s:?}");
@@ -150,6 +160,8 @@ fn detects_form_faults() {
     assert_flaw(JumpingJack, Flaw::Primary, FeetTooNarrow);
     assert_flaw(LateralRaise, Flaw::Primary, RaisedTooHigh);
     assert_flaw(LateralRaise, Flaw::Secondary, UnevenArms);
+    assert_flaw(PullUp, Flaw::Primary, ChinBelowBar);
+    assert_flaw(TricepDip, Flaw::Primary, TorsoLeaning);
 }
 
 #[test]
@@ -394,7 +406,7 @@ fn demo_mode_runs_for_every_exercise() {
     for kind in ALL {
         let r = run(kind, SynthOptions::demo(kind), 8);
         let s = r.session.summary();
-        if kind == ExerciseKind::Plank {
+        if is_hold(kind) {
             assert!(s.hold_ms > 0, "{s:?}");
         } else {
             // Every 4th demo rep is a deliberate mistake (some are shallow and don't count).
@@ -407,7 +419,7 @@ fn demo_mode_runs_for_every_exercise() {
 fn robust_to_heavy_landmark_jitter() {
     // Real detectors jitter several pixels per frame; counts must not change.
     for noise_px in [6.0, 10.0] {
-        for kind in ALL.into_iter().filter(|k| *k != ExerciseKind::Plank) {
+        for kind in rep_exercises() {
             for seed in 1..4 {
                 let opts = SynthOptions {
                     noise_px,
@@ -419,4 +431,122 @@ fn robust_to_heavy_landmark_jitter() {
             }
         }
     }
+}
+
+#[test]
+fn rushed_lowering_gets_control_cue() {
+    let kind = ExerciseKind::Squat;
+    let opts = SynthOptions {
+        period_ms: 1100,
+        ..noisy(kind)
+    };
+    let r = run(kind, opts, 4);
+    assert!(r.cues.contains(&CueKind::LoweringTooFast), "{:?}", r.cues);
+    assert!(
+        r.rep_events.iter().all(|e| e.out_ms < 350),
+        "{:?}",
+        r.rep_events
+    );
+}
+
+#[test]
+fn reports_tempo_and_range_per_rep() {
+    let kind = ExerciseKind::PushUp;
+    let r = run(kind, noisy(kind), 3);
+    for e in &r.rep_events {
+        assert!(e.out_ms > 300 && e.out_ms < 1500, "{e:?}");
+        assert!(e.return_ms > 200 && e.return_ms < 1500, "{e:?}");
+        assert_eq!(e.range_pct, 100, "{e:?}");
+        assert_eq!(e.limb, Limb::Both);
+    }
+    let s = r.session.summary();
+    assert!(s.average_out_ms > 0 && s.average_return_ms > 0);
+    assert!(s.average_range_pct > 99.0);
+    assert_eq!((s.left_reps, s.right_reps), (0, 0));
+}
+
+#[test]
+fn counts_each_side_for_per_side_exercises() {
+    // High knees alternate legs: every knee drive is a rep.
+    let kind = ExerciseKind::HighKnees;
+    let r = run(kind, noisy(kind), 6);
+    let s = r.session.summary();
+    assert_eq!(s.reps, 6, "{s:?}");
+    assert_eq!((s.left_reps, s.right_reps), (3, 3));
+    let limbs: Vec<Limb> = r.rep_events.iter().map(|e| e.limb).collect();
+    assert_eq!(
+        limbs,
+        [
+            Limb::Left,
+            Limb::Right,
+            Limb::Left,
+            Limb::Right,
+            Limb::Left,
+            Limb::Right
+        ]
+    );
+
+    // Mountain climbers too.
+    let kind = ExerciseKind::MountainClimber;
+    let s = run(kind, noisy(kind), 6).session.summary();
+    assert_eq!((s.reps, s.left_reps, s.right_reps), (6, 3, 3), "{s:?}");
+
+    // Curling both arms together is one rep but works both sides.
+    let kind = ExerciseKind::BicepCurl;
+    let r = run(kind, noisy(kind), 4);
+    let s = r.session.summary();
+    assert_eq!((s.reps, s.left_reps, s.right_reps), (4, 4, 4), "{s:?}");
+    assert!(r.session.summary().reps == 4);
+
+    // Alternating curls: one side per rep.
+    let alt = SynthOptions {
+        alternate_arms: true,
+        ..noisy(kind)
+    };
+    let s = run(kind, alt, 6).session.summary();
+    assert_eq!((s.reps, s.left_reps, s.right_reps), (6, 3, 3), "{s:?}");
+}
+
+#[test]
+fn wall_sit_hold_and_coaching() {
+    let kind = ExerciseKind::WallSit;
+    let clean = run_with(kind, SynthOptions::clean(kind), 10_000, |_| {});
+    let s = clean.session.summary();
+    assert!(s.hold_ms > 9_000 && s.hold_ms <= 10_000, "{s:?}");
+    assert_eq!(clean.last.unwrap().phase, RepPhase::Holding);
+
+    let flawed = run_with(kind, SynthOptions::demo(kind), 24_000, |_| {});
+    let s = flawed.session.summary();
+    assert!(
+        flawed.cues.contains(&CueKind::NotDeepEnough),
+        "{:?}",
+        flawed.cues
+    );
+    assert!(
+        flawed.cues.contains(&CueKind::TorsoLeaning),
+        "{:?}",
+        flawed.cues
+    );
+    assert!(s.hold_ms < 20_000 && s.hold_ms > 12_000, "{s:?}");
+}
+
+#[test]
+fn pull_ups_need_to_be_hanging() {
+    // Standing curls must not count as pull-ups.
+    let curls = noisy(ExerciseKind::BicepCurl);
+    let mut s = Session::new(ExerciseKind::PullUp, default_config());
+    let mut t = 0;
+    while t < curls.lead_in_ms + curls.period_ms * 4 {
+        let (pose, _, _) = synth_pose(ExerciseKind::BicepCurl, t, &curls);
+        s.process(Some(&pose), t);
+        t += FPS_MS;
+    }
+    assert_eq!(s.summary().reps, 0);
+}
+
+#[test]
+fn burpees_count_stand_to_plank_cycles() {
+    let kind = ExerciseKind::Burpee;
+    let r = run(kind, noisy(kind), 4);
+    assert_eq!(r.session.summary().reps, 4);
 }

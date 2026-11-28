@@ -8,6 +8,12 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Rep Coach uses the camera to track your movement, count reps and coach your form. Video is analysed on your device and never recorded or uploaded.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Rep Coach connects to your Bluetooth heart-rate strap or watch to show live heart rate during workouts.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Rep Coach reads your sleep, resting heart rate, HRV and steps to calculate a daily readiness score.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Rep Coach saves your workouts and calories to Apple Health.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Rep Coach</string>
 	<key>CFBundleExecutable</key>

@@ -91,7 +91,13 @@ pub fn default_period_ms(kind: ExerciseKind) -> i64 {
         JumpingJack => 1100,
         SitUp => 2400,
         LateralRaise => 2600,
-        Plank => 24_000,
+        Plank | WallSit => 24_000,
+        PullUp => 3000,
+        TricepDip => 2200,
+        GluteBridge => 2400,
+        HighKnees => 700,
+        Burpee => 3200,
+        MountainClimber => 900,
     }
 }
 
@@ -101,9 +107,9 @@ fn flaws_for(kind: ExerciseKind) -> &'static [Flaw] {
         Squat | PushUp | BicepCurl | LateralRaise => {
             &[Flaw::Shallow, Flaw::Primary, Flaw::Secondary]
         }
-        ShoulderPress | Lunge | JumpingJack => &[Flaw::Shallow, Flaw::Primary],
-        SitUp => &[Flaw::Shallow],
-        Plank => &[Flaw::Primary, Flaw::Secondary],
+        ShoulderPress | Lunge | JumpingJack | PullUp | TricepDip => &[Flaw::Shallow, Flaw::Primary],
+        SitUp | GluteBridge | HighKnees | Burpee | MountainClimber => &[Flaw::Shallow],
+        Plank | WallSit => &[Flaw::Primary, Flaw::Secondary],
     }
 }
 
@@ -380,6 +386,214 @@ fn push_up_figure(elbow_angle: f32, hip_offset: f32) -> Joints {
     )
 }
 
+/// Places the middle joint of a two-segment limb running from `a` to `b`
+/// (segment lengths `l1` then `l2`), bending towards `bend`.
+fn two_link(a: Vec2, b: Vec2, l1: f32, l2: f32, bend: Vec2) -> Vec2 {
+    let d = b - a;
+    let len = d.len().max(1e-6);
+    let u = d * (1.0 / len);
+    let dist = len.clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
+    let x = (l1 * l1 - l2 * l2 + dist * dist) / (2.0 * dist);
+    let h = (l1 * l1 - x * x).max(0.0).sqrt();
+    let mut n = Vec2::new(-u.y, u.x);
+    if n.dot(bend) < 0.0 {
+        n = n * -1.0;
+    }
+    a + u * x + n * h
+}
+
+/// Shoulder-to-wrist distance for a given elbow angle (law of cosines).
+fn arm_span(elbow_deg: f32) -> f32 {
+    let c = elbow_deg.to_radians().cos();
+    (UPPER_ARM * UPPER_ARM + FOREARM * FOREARM - 2.0 * UPPER_ARM * FOREARM * c).sqrt()
+}
+
+/// Front view, hanging from a bar at y = 0 with hands wider than shoulders.
+fn pull_up_figure(elbow_deg: f32) -> Joints {
+    let grip = 0.22;
+    let dx = grip - SHOULDER_W / 2.0;
+    let span = arm_span(elbow_deg);
+    let ys = (span * span - dx * dx).max(0.0).sqrt();
+    let mut j = front_figure([(0.0, 0.0), (0.0, 0.0)], 2.0, 0.0);
+    for (s, sign) in [(0usize, 1.0f32), (1, -1.0)] {
+        let shoulder = Vec2::new(sign * SHOULDER_W / 2.0, ys);
+        let wrist = Vec2::new(sign * grip, 0.0);
+        j.shoulder[s] = shoulder;
+        j.wrist[s] = wrist;
+        j.elbow[s] = two_link(shoulder, wrist, UPPER_ARM, FOREARM, Vec2::new(sign, 0.0));
+        j.hip[s] = Vec2::new(sign * HIP_W / 2.0, ys + TORSO);
+        j.knee[s] = j.hip[s] + Vec2::new(sign * 0.01, THIGH);
+        j.ankle[s] = j.knee[s] + Vec2::new(0.0, SHIN);
+    }
+    j.head = Vec2::new(0.0, ys - NECK);
+    j
+}
+
+/// Side view of a bench dip: hands on the bench edge, feet on the floor
+/// (ground at y = 0, bench 0.40 high).
+fn dip_figure(elbow_deg: f32, lean: f32) -> Joints {
+    let wrist = Vec2::new(0.0, -0.40);
+    let shoulder = wrist + Vec2::new(0.03, -arm_span(elbow_deg));
+    // Elbows bend backwards (towards -x).
+    let elbow = two_link(shoulder, wrist, UPPER_ARM, FOREARM, Vec2::new(-1.0, 0.0));
+    let hip = shoulder - up_dir(lean) * TORSO;
+    let ankle = Vec2::new(0.26, 0.0);
+    let knee = two_link(hip, ankle, THIGH, SHIN, Vec2::new(0.3, -1.0));
+    Joints::side(
+        shoulder,
+        elbow,
+        wrist,
+        hip,
+        knee,
+        ankle,
+        up_dir(lean + 90.0),
+        Vec2::new(1.0, 0.0),
+    )
+}
+
+/// Side view, lying on the back with knees bent; `theta` lifts the hips
+/// (degrees of torso elevation from the floor).
+fn bridge_figure(theta: f32) -> Joints {
+    let t = theta.to_radians();
+    let shoulder = Vec2::new(-0.30, -0.05);
+    let hip = shoulder + Vec2::new(t.cos(), -t.sin()) * TORSO;
+    let ankle = Vec2::new(0.22, -0.02);
+    let knee = two_link(hip, ankle, THIGH, SHIN, Vec2::new(0.0, -1.0));
+    let torso_dir = normalized(shoulder - hip);
+    let face = Vec2::new(0.0, -1.0);
+    // Arms resting on the floor alongside the body.
+    let elbow = shoulder - torso_dir * UPPER_ARM + Vec2::new(0.0, 0.03);
+    let wrist = elbow - torso_dir * FOREARM + Vec2::new(0.0, 0.01);
+    let mut j = Joints::side(
+        shoulder,
+        elbow,
+        wrist,
+        hip,
+        knee,
+        ankle,
+        face,
+        Vec2::new(1.0, 0.0),
+    );
+    j.head = shoulder + torso_dir * NECK;
+    j.head_up = torso_dir;
+    j
+}
+
+/// Standing side view with one knee driven up (`thigh` degrees forward of
+/// straight down) on leg `leg`.
+fn high_knee_figure(thigh: f32, leg: usize) -> Joints {
+    let swing = thigh / 95.0 * 40.0;
+    let mut j = standing_side(3.0, 180.0 - swing, 120.0 - swing);
+    let hip = j.hip[leg];
+    j.knee[leg] = hip + down_dir(thigh, 1.0) * THIGH;
+    j.ankle[leg] = j.knee[leg] + Vec2::new(0.0, SHIN);
+    j
+}
+
+/// Plank with one knee driven towards the chest by `drive` degrees.
+fn mountain_climber_figure(drive: f32, leg: usize) -> Joints {
+    let mut j = push_up_figure(170.0, 0.0);
+    let hip = j.hip[leg];
+    let back = normalized(j.ankle[leg] - hip);
+    let base = back.y.atan2(back.x);
+    let a = base - drive.to_radians();
+    j.knee[leg] = hip + Vec2::new(a.cos(), a.sin()) * THIGH;
+    // The shin folds back so the foot trails behind the knee, off the floor.
+    let t = (drive / 105.0).clamp(0.0, 1.0);
+    let fold = base + (200f32.to_radians() - base) * t;
+    j.ankle[leg] = j.knee[leg] + Vec2::new(fold.cos(), fold.sin()) * SHIN;
+    j
+}
+
+/// Side view wall sit (ground at y = 0, back against a wall behind).
+fn wall_sit_figure(knee_deg: f32, lean: f32) -> Joints {
+    let ankle = Vec2::new(0.0, 0.0);
+    let knee = ankle + Vec2::new(0.0, -SHIN);
+    let hip = knee + up_dir(-(180.0 - knee_deg)) * THIGH;
+    let shoulder = hip + up_dir(lean) * TORSO;
+    let elbow = shoulder + up_dir(170.0) * UPPER_ARM;
+    let wrist = elbow + up_dir(150.0) * FOREARM;
+    Joints::side(
+        shoulder,
+        elbow,
+        wrist,
+        hip,
+        knee,
+        ankle,
+        up_dir(lean + 90.0),
+        Vec2::new(1.0, 0.0),
+    )
+}
+
+/// Linear blend of two figures (used for multi-stage moves like burpees).
+fn blend(a: &Joints, b: &Joints, t: f32) -> Joints {
+    let l = |x: [Vec2; 2], y: [Vec2; 2]| [x[0].lerp(y[0], t), x[1].lerp(y[1], t)];
+    Joints {
+        shoulder: l(a.shoulder, b.shoulder),
+        elbow: l(a.elbow, b.elbow),
+        wrist: l(a.wrist, b.wrist),
+        hip: l(a.hip, b.hip),
+        knee: l(a.knee, b.knee),
+        ankle: l(a.ankle, b.ankle),
+        head: a.head.lerp(b.head, t),
+        head_up: normalized(a.head_up.lerp(b.head_up, t)),
+        facing: match (a.facing, b.facing) {
+            (Some(x), Some(y)) => Some(normalized(x.lerp(y, t))),
+            (x, y) => x.or(y),
+        },
+        foot_dir: normalized(a.foot_dir.lerp(b.foot_dir, t)),
+    }
+}
+
+fn translate(mut j: Joints, by: Vec2) -> Joints {
+    for arr in [
+        &mut j.shoulder,
+        &mut j.elbow,
+        &mut j.wrist,
+        &mut j.hip,
+        &mut j.knee,
+        &mut j.ankle,
+    ] {
+        arr[0] = arr[0] + by;
+        arr[1] = arr[1] + by;
+    }
+    j.head = j.head + by;
+    j
+}
+
+/// Burpee: standing (d = 0) → deep squat with hands down (0.5) → plank (1).
+fn burpee_figure(d: f32) -> Joints {
+    let stand = standing_side(3.0, 178.0, 178.0);
+    let squat = {
+        let ankle = Vec2::new(0.0, 0.0);
+        let shin = 35.0;
+        let knee = ankle + up_dir(shin) * SHIN;
+        let hip = knee + up_dir(shin - 115.0) * THIGH;
+        let torso = 55.0;
+        let shoulder = hip + up_dir(torso) * TORSO;
+        let elbow = shoulder + up_dir(168.0) * UPPER_ARM;
+        let wrist = elbow + up_dir(168.0) * FOREARM;
+        Joints::side(
+            shoulder,
+            elbow,
+            wrist,
+            hip,
+            knee,
+            ankle,
+            up_dir(torso + 90.0),
+            Vec2::new(1.0, 0.0),
+        )
+    };
+    let plank = push_up_figure(170.0, 0.0);
+    // Put the plank's hands where the squat's hands are.
+    let plank = translate(plank, Vec2::new(squat.wrist[0].x, 0.0));
+    if d < 0.5 {
+        blend(&stand, &squat, d / 0.5)
+    } else {
+        blend(&squat, &plank, (d - 0.5) / 0.5)
+    }
+}
+
 /// Builds the joints for `kind` at depth `d` (0..1).
 fn figure(
     kind: ExerciseKind,
@@ -391,7 +605,10 @@ fn figure(
 ) -> (Joints, bool) {
     use ExerciseKind::*;
     let shallow = flaw == Flaw::Shallow;
-    let horizontal = matches!(kind, PushUp | Plank | SitUp);
+    let horizontal = matches!(
+        kind,
+        PushUp | Plank | SitUp | GluteBridge | Burpee | MountainClimber
+    );
     let j = match kind {
         Squat => {
             let dd = if shallow { d * 0.45 } else { d };
@@ -531,6 +748,44 @@ fn figure(
             j.ankle[back] = ankle_b + far(back);
             j
         }
+        PullUp => {
+            let e_min = match flaw {
+                Flaw::Primary => 75.0,
+                _ => 45.0,
+            };
+            let dd = if shallow { d * 0.45 } else { d };
+            pull_up_figure(lerp(170.0, e_min, dd))
+        }
+        TricepDip => {
+            let dd = if shallow { d * 0.5 } else { d };
+            let lean = if flaw == Flaw::Primary {
+                lerp(5.0, 42.0, dd)
+            } else {
+                5.0
+            };
+            dip_figure(lerp(170.0, 85.0, dd), lean)
+        }
+        GluteBridge => {
+            let dd = if shallow { d * 0.5 } else { d };
+            bridge_figure(lerp(3.0, 23.0, dd))
+        }
+        HighKnees => {
+            let dd = if shallow { d * 0.55 } else { d };
+            high_knee_figure(lerp(0.0, 95.0, dd), (rep % 2) as usize)
+        }
+        Burpee => burpee_figure(if shallow { d * 0.55 } else { d }),
+        MountainClimber => {
+            let dd = if shallow { d * 0.5 } else { d };
+            mountain_climber_figure(lerp(0.0, 105.0, dd), (rep % 2) as usize)
+        }
+        WallSit => {
+            let (knee, lean) = match t_in_cycle {
+                u if (0.33..0.46).contains(&u) && flaw != Flaw::None => (125.0, 3.0),
+                u if (0.75..0.88).contains(&u) && flaw != Flaw::None => (92.0, 32.0),
+                _ => (92.0, 3.0),
+            };
+            wall_sit_figure(knee, lean)
+        }
         SitUp => {
             let dd = if shallow { d * 0.5 } else { d };
             let phi = lerp(5.0, 78.0, dd).to_radians();
@@ -581,7 +836,7 @@ pub fn flaw_for_rep(kind: ExerciseKind, plan: FlawPlan, rep: i64) -> Flaw {
         FlawPlan::Always(f) => f,
         FlawPlan::EveryNth(n) => {
             let n = n.max(1) as i64;
-            if kind == ExerciseKind::Plank {
+            if matches!(kind, ExerciseKind::Plank | ExerciseKind::WallSit) {
                 return Flaw::Primary;
             }
             if rep % n == n - 1 {
@@ -591,6 +846,29 @@ pub fn flaw_for_rep(kind: ExerciseKind, plan: FlawPlan, rep: i64) -> Flaw {
                 Flaw::None
             }
         }
+    }
+}
+
+/// Virtual camera for each exercise so the whole movement stays in frame:
+/// `(width, height, pixels per body unit, origin of body coordinates)`.
+fn framing(kind: ExerciseKind, horizontal: bool) -> (f32, f32, f32, Vec2) {
+    use ExerciseKind::*;
+    match kind {
+        // Bar at the top of the picture.
+        PullUp => (720.0, 1280.0, 950.0, Vec2::new(360.0, 140.0)),
+        SitUp | GluteBridge => (1280.0, 720.0, 1000.0, Vec2::new(600.0, 600.0)),
+        Burpee => (1280.0, 720.0, 600.0, Vec2::new(450.0, 665.0)),
+        // Knee drives dip below the hands' level, so frame a little higher.
+        MountainClimber => (1280.0, 720.0, 1000.0, Vec2::new(950.0, 540.0)),
+        _ if horizontal => (1280.0, 720.0, 1000.0, Vec2::new(950.0, 600.0)),
+        // Arms-out moves need the person further from the camera to fit.
+        JumpingJack | LateralRaise => (720.0, 1280.0, 700.0, Vec2::new(360.0, 1235.0)),
+        Squat => (720.0, 1280.0, 950.0, Vec2::new(150.0, 1235.0)), // hips back, arms forward
+        Lunge => (720.0, 1280.0, 950.0, Vec2::new(380.0, 1235.0)), // back leg behind
+        BicepCurl | HighKnees => (720.0, 1280.0, 950.0, Vec2::new(280.0, 1235.0)),
+        TricepDip => (720.0, 1280.0, 950.0, Vec2::new(300.0, 1235.0)),
+        WallSit => (720.0, 1280.0, 950.0, Vec2::new(380.0, 1235.0)),
+        _ => (720.0, 1280.0, 950.0, Vec2::new(360.0, 1235.0)),
     }
 }
 
@@ -614,29 +892,7 @@ pub fn synth_pose(kind: ExerciseKind, t_ms: i64, opts: &SynthOptions) -> (Pose, 
     let (joints, horizontal) = figure(kind, d, flaw, rep.max(0), u, opts.alternate_arms);
     let pts = joints.assemble();
 
-    let (w, h, scale, origin) = if horizontal {
-        let ox = if kind == ExerciseKind::SitUp {
-            600.0
-        } else {
-            950.0
-        };
-        (1280.0, 720.0, 1000.0, Vec2::new(ox, 600.0))
-    } else {
-        // Horizontal framing so the whole movement stays in the picture.
-        let ox = match kind {
-            ExerciseKind::Squat => 150.0, // hips go back, arms reach forward
-            ExerciseKind::Lunge => 380.0, // back leg extends behind
-            ExerciseKind::BicepCurl => 280.0,
-            _ => 360.0,
-        };
-        // Arms-out moves need the person further from the camera to fit.
-        let scale = match kind {
-            ExerciseKind::JumpingJack | ExerciseKind::LateralRaise => 700.0,
-            _ => 950.0,
-        };
-        (720.0, 1280.0, scale, Vec2::new(ox, 1235.0))
-    };
-
+    let (w, h, scale, origin) = framing(kind, horizontal);
     let mut landmarks = [Landmark::default(); LANDMARK_COUNT];
     for (i, l) in landmarks.iter_mut().enumerate() {
         let jitter =

@@ -7,7 +7,92 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `cmp`, `cmp`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `partial_cmp`, `partial_cmp`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `cmp`, `cmp`, `cmp`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`, `hash`, `partial_cmp`, `partial_cmp`, `partial_cmp`
+
+class Badge {
+  final String id;
+  final String name;
+  final String description;
+  final BadgeTier tier;
+  final bool unlocked;
+
+  /// 0..=1 progress towards unlocking.
+  final double progress;
+
+  const Badge({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.tier,
+    required this.unlocked,
+    required this.progress,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      description.hashCode ^
+      tier.hashCode ^
+      unlocked.hashCode ^
+      progress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Badge &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          description == other.description &&
+          tier == other.tier &&
+          unlocked == other.unlocked &&
+          progress == other.progress;
+}
+
+enum BadgeTier { bronze, silver, gold, legendary }
+
+/// Inputs for a calorie estimate.
+class CalorieInput {
+  final double met;
+  final int activeMs;
+  final double weightKg;
+  final int age;
+  final Sex sex;
+
+  /// Average heart rate during the workout, if a sensor was connected.
+  final double? averageBpm;
+
+  const CalorieInput({
+    required this.met,
+    required this.activeMs,
+    required this.weightKg,
+    required this.age,
+    required this.sex,
+    this.averageBpm,
+  });
+
+  @override
+  int get hashCode =>
+      met.hashCode ^
+      activeMs.hashCode ^
+      weightKg.hashCode ^
+      age.hashCode ^
+      sex.hashCode ^
+      averageBpm.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CalorieInput &&
+          runtimeType == other.runtimeType &&
+          met == other.met &&
+          activeMs == other.activeMs &&
+          weightKg == other.weightKg &&
+          age == other.age &&
+          sex == other.sex &&
+          averageBpm == other.averageBpm;
+}
 
 /// How the user is (or should be) oriented relative to the camera.
 enum CameraView {
@@ -60,6 +145,7 @@ enum CueKind {
   notDeepEnough,
   notFullyExtended,
   tooFast,
+  loweringTooFast,
   chestDropping,
   kneesCaving,
   hipsSagging,
@@ -70,6 +156,7 @@ enum CueKind {
   raisedTooHigh,
   torsoLeaning,
   feetTooNarrow,
+  chinBelowBar,
   greatForm,
 }
 
@@ -102,6 +189,9 @@ class DemoFrame {
           imageHeight == other.imageHeight;
 }
 
+/// Groups exercises in the UI.
+enum ExerciseCategory { legs, upperBody, core, cardio }
+
 /// Static description of an exercise for the UI.
 class ExerciseInfo {
   final ExerciseKind kind;
@@ -120,6 +210,13 @@ class ExerciseInfo {
 
   /// Suggested reps per set, or seconds for timed exercises.
   final int defaultTarget;
+  final ExerciseCategory category;
+
+  /// Metabolic equivalent used for calorie estimates.
+  final double met;
+
+  /// Reps are counted for each side separately (high knees, curls).
+  final bool countsPerSide;
 
   const ExerciseInfo({
     required this.kind,
@@ -132,6 +229,9 @@ class ExerciseInfo {
     required this.tips,
     required this.isTimed,
     required this.defaultTarget,
+    required this.category,
+    required this.met,
+    required this.countsPerSide,
   });
 
   @override
@@ -145,7 +245,10 @@ class ExerciseInfo {
       steps.hashCode ^
       tips.hashCode ^
       isTimed.hashCode ^
-      defaultTarget.hashCode;
+      defaultTarget.hashCode ^
+      category.hashCode ^
+      met.hashCode ^
+      countsPerSide.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -161,7 +264,10 @@ class ExerciseInfo {
           steps == other.steps &&
           tips == other.tips &&
           isTimed == other.isTimed &&
-          defaultTarget == other.defaultTarget;
+          defaultTarget == other.defaultTarget &&
+          category == other.category &&
+          met == other.met &&
+          countsPerSide == other.countsPerSide;
 }
 
 /// Exercises the coach knows how to count and assess.
@@ -175,6 +281,13 @@ enum ExerciseKind {
   sitUp,
   lateralRaise,
   plank,
+  pullUp,
+  tricepDip,
+  gluteBridge,
+  highKnees,
+  burpee,
+  mountainClimber,
+  wallSit,
 }
 
 /// Result of processing one camera frame.
@@ -245,6 +358,88 @@ class FrameFeedback {
           holdMs == other.holdMs;
 }
 
+/// A decoded Bluetooth Heart Rate Measurement (GATT characteristic 0x2A37).
+class HeartRateReading {
+  final int bpm;
+
+  /// `None` when the sensor doesn't report skin contact.
+  final bool? contact;
+
+  /// Cumulative energy expended in kilojoules, if reported.
+  final int? energyKj;
+
+  /// Beat-to-beat (RR) intervals in milliseconds, if reported.
+  final Float32List rrIntervalsMs;
+
+  const HeartRateReading({
+    required this.bpm,
+    this.contact,
+    this.energyKj,
+    required this.rrIntervalsMs,
+  });
+
+  @override
+  int get hashCode =>
+      bpm.hashCode ^
+      contact.hashCode ^
+      energyKj.hashCode ^
+      rrIntervalsMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeartRateReading &&
+          runtimeType == other.runtimeType &&
+          bpm == other.bpm &&
+          contact == other.contact &&
+          energyKj == other.energyKj &&
+          rrIntervalsMs == other.rrIntervalsMs;
+}
+
+/// Heart-rate statistics for a workout.
+class HeartRateStats {
+  final double averageBpm;
+  final int maxBpm;
+  final int minBpm;
+
+  /// Time spent in zones 1..=5 (index 0 = zone 1).
+  final Uint32List zoneMs;
+
+  /// Edwards training impulse (zone-weighted minutes).
+  final double trainingLoad;
+  final int samples;
+
+  const HeartRateStats({
+    required this.averageBpm,
+    required this.maxBpm,
+    required this.minBpm,
+    required this.zoneMs,
+    required this.trainingLoad,
+    required this.samples,
+  });
+
+  @override
+  int get hashCode =>
+      averageBpm.hashCode ^
+      maxBpm.hashCode ^
+      minBpm.hashCode ^
+      zoneMs.hashCode ^
+      trainingLoad.hashCode ^
+      samples.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeartRateStats &&
+          runtimeType == other.runtimeType &&
+          averageBpm == other.averageBpm &&
+          maxBpm == other.maxBpm &&
+          minBpm == other.minBpm &&
+          zoneMs == other.zoneMs &&
+          trainingLoad == other.trainingLoad &&
+          samples == other.samples;
+}
+
 class IssueCount {
   final CueKind kind;
   final int count;
@@ -269,6 +464,225 @@ class IssueCount {
           message == other.message;
 }
 
+/// Which side of the body a rep was performed with.
+enum Limb {
+  /// Both sides together, or not a per-side exercise.
+  both,
+  left,
+  right,
+}
+
+class PersonalRecord {
+  final ExerciseKind exercise;
+  final RecordKind kind;
+
+  /// Reps, milliseconds or form score depending on `kind`.
+  final double value;
+  final int localDay;
+
+  const PersonalRecord({
+    required this.exercise,
+    required this.kind,
+    required this.value,
+    required this.localDay,
+  });
+
+  @override
+  int get hashCode =>
+      exercise.hashCode ^ kind.hashCode ^ value.hashCode ^ localDay.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonalRecord &&
+          runtimeType == other.runtimeType &&
+          exercise == other.exercise &&
+          kind == other.kind &&
+          value == other.value &&
+          localDay == other.localDay;
+}
+
+class ProgressReport {
+  final int totalWorkouts;
+  final int totalReps;
+  final int totalHoldMs;
+  final double totalCalories;
+  final int xp;
+  final int level;
+  final String levelName;
+  final int xpIntoLevel;
+  final int xpForNextLevel;
+  final int currentStreakDays;
+  final int bestStreakDays;
+  final List<Badge> badges;
+  final List<PersonalRecord> records;
+
+  /// Reps per day for the last 7 days, oldest first (today last).
+  final Uint32List last7DaysReps;
+
+  const ProgressReport({
+    required this.totalWorkouts,
+    required this.totalReps,
+    required this.totalHoldMs,
+    required this.totalCalories,
+    required this.xp,
+    required this.level,
+    required this.levelName,
+    required this.xpIntoLevel,
+    required this.xpForNextLevel,
+    required this.currentStreakDays,
+    required this.bestStreakDays,
+    required this.badges,
+    required this.records,
+    required this.last7DaysReps,
+  });
+
+  @override
+  int get hashCode =>
+      totalWorkouts.hashCode ^
+      totalReps.hashCode ^
+      totalHoldMs.hashCode ^
+      totalCalories.hashCode ^
+      xp.hashCode ^
+      level.hashCode ^
+      levelName.hashCode ^
+      xpIntoLevel.hashCode ^
+      xpForNextLevel.hashCode ^
+      currentStreakDays.hashCode ^
+      bestStreakDays.hashCode ^
+      badges.hashCode ^
+      records.hashCode ^
+      last7DaysReps.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgressReport &&
+          runtimeType == other.runtimeType &&
+          totalWorkouts == other.totalWorkouts &&
+          totalReps == other.totalReps &&
+          totalHoldMs == other.totalHoldMs &&
+          totalCalories == other.totalCalories &&
+          xp == other.xp &&
+          level == other.level &&
+          levelName == other.levelName &&
+          xpIntoLevel == other.xpIntoLevel &&
+          xpForNextLevel == other.xpForNextLevel &&
+          currentStreakDays == other.currentStreakDays &&
+          bestStreakDays == other.bestStreakDays &&
+          badges == other.badges &&
+          records == other.records &&
+          last7DaysReps == other.last7DaysReps;
+}
+
+class Readiness {
+  /// 0..=100, 0 when `level` is `Unknown`.
+  final int score;
+  final ReadinessLevel level;
+  final String headline;
+  final String advice;
+
+  /// Plain-language reasons behind the score.
+  final List<String> factors;
+
+  const Readiness({
+    required this.score,
+    required this.level,
+    required this.headline,
+    required this.advice,
+    required this.factors,
+  });
+
+  @override
+  int get hashCode =>
+      score.hashCode ^
+      level.hashCode ^
+      headline.hashCode ^
+      advice.hashCode ^
+      factors.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Readiness &&
+          runtimeType == other.runtimeType &&
+          score == other.score &&
+          level == other.level &&
+          headline == other.headline &&
+          advice == other.advice &&
+          factors == other.factors;
+}
+
+/// Wearable / health-app data used for the daily readiness score.
+class ReadinessInput {
+  final double? restingHr;
+
+  /// Typical resting heart rate (e.g. 30-day average).
+  final double? restingHrBaseline;
+
+  /// Heart-rate variability (SDNN or RMSSD, ms).
+  final double? hrvMs;
+  final double? hrvBaselineMs;
+
+  /// Sleep last night, in hours.
+  final double? sleepHours;
+
+  /// Training load over the last 7 days.
+  final double load7D;
+
+  /// Average weekly training load over the last 28 days.
+  final double load28DWeeklyAvg;
+
+  const ReadinessInput({
+    this.restingHr,
+    this.restingHrBaseline,
+    this.hrvMs,
+    this.hrvBaselineMs,
+    this.sleepHours,
+    required this.load7D,
+    required this.load28DWeeklyAvg,
+  });
+
+  @override
+  int get hashCode =>
+      restingHr.hashCode ^
+      restingHrBaseline.hashCode ^
+      hrvMs.hashCode ^
+      hrvBaselineMs.hashCode ^
+      sleepHours.hashCode ^
+      load7D.hashCode ^
+      load28DWeeklyAvg.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadinessInput &&
+          runtimeType == other.runtimeType &&
+          restingHr == other.restingHr &&
+          restingHrBaseline == other.restingHrBaseline &&
+          hrvMs == other.hrvMs &&
+          hrvBaselineMs == other.hrvBaselineMs &&
+          sleepHours == other.sleepHours &&
+          load7D == other.load7D &&
+          load28DWeeklyAvg == other.load28DWeeklyAvg;
+}
+
+enum ReadinessLevel {
+  /// Not enough data to say.
+  unknown,
+
+  /// Recovery day recommended.
+  recover,
+
+  /// Train normally.
+  steady,
+
+  /// Fully recovered: a good day to push.
+  push,
+}
+
+enum RecordKind { mostReps, longestHold, bestForm }
+
 /// Emitted on the frame where a repetition is completed.
 class RepEvent {
   /// 1-based number of this rep in the session.
@@ -284,12 +698,28 @@ class RepEvent {
   /// Form problems observed during this rep.
   final List<CueKind> issues;
 
+  /// Time from leaving the start position to the far end of the movement.
+  final int outMs;
+
+  /// Time from the far end back to the start position.
+  final int returnMs;
+
+  /// Range of motion reached, 100 = full target depth.
+  final int rangePct;
+
+  /// Which side performed the rep (per-side exercises).
+  final Limb limb;
+
   const RepEvent({
     required this.repNumber,
     required this.durationMs,
     required this.quality,
     required this.fullRange,
     required this.issues,
+    required this.outMs,
+    required this.returnMs,
+    required this.rangePct,
+    required this.limb,
   });
 
   @override
@@ -298,7 +728,11 @@ class RepEvent {
       durationMs.hashCode ^
       quality.hashCode ^
       fullRange.hashCode ^
-      issues.hashCode;
+      issues.hashCode ^
+      outMs.hashCode ^
+      returnMs.hashCode ^
+      rangePct.hashCode ^
+      limb.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -309,7 +743,11 @@ class RepEvent {
           durationMs == other.durationMs &&
           quality == other.quality &&
           fullRange == other.fullRange &&
-          issues == other.issues;
+          issues == other.issues &&
+          outMs == other.outMs &&
+          returnMs == other.returnMs &&
+          rangePct == other.rangePct &&
+          limb == other.limb;
 }
 
 /// Where the user is within a repetition (or a timed hold).
@@ -402,6 +840,17 @@ class SessionSummary {
   /// Personalised advice based on the most frequent problems.
   final List<String> tips;
 
+  /// Per-side exercises: reps done with each side (0 otherwise).
+  final int leftReps;
+  final int rightReps;
+
+  /// Mean duration of the outward / return halves of each rep.
+  final int averageOutMs;
+  final int averageReturnMs;
+
+  /// Mean range of motion (100 = full target depth).
+  final double averageRangePct;
+
   const SessionSummary({
     required this.exercise,
     required this.reps,
@@ -417,6 +866,11 @@ class SessionSummary {
     required this.issues,
     required this.repQualities,
     required this.tips,
+    required this.leftReps,
+    required this.rightReps,
+    required this.averageOutMs,
+    required this.averageReturnMs,
+    required this.averageRangePct,
   });
 
   @override
@@ -434,7 +888,12 @@ class SessionSummary {
       activeMs.hashCode ^
       issues.hashCode ^
       repQualities.hashCode ^
-      tips.hashCode;
+      tips.hashCode ^
+      leftReps.hashCode ^
+      rightReps.hashCode ^
+      averageOutMs.hashCode ^
+      averageReturnMs.hashCode ^
+      averageRangePct.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -454,7 +913,32 @@ class SessionSummary {
           activeMs == other.activeMs &&
           issues == other.issues &&
           repQualities == other.repQualities &&
-          tips == other.tips;
+          tips == other.tips &&
+          leftReps == other.leftReps &&
+          rightReps == other.rightReps &&
+          averageOutMs == other.averageOutMs &&
+          averageReturnMs == other.averageReturnMs &&
+          averageRangePct == other.averageRangePct;
+}
+
+enum Sex { male, female, unspecified }
+
+class TargetSuggestion {
+  final int target;
+  final String reason;
+
+  const TargetSuggestion({required this.target, required this.reason});
+
+  @override
+  int get hashCode => target.hashCode ^ reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TargetSuggestion &&
+          runtimeType == other.runtimeType &&
+          target == other.target &&
+          reason == other.reason;
 }
 
 /// How well the person is visible to the pose detector.
@@ -467,4 +951,98 @@ enum TrackingState {
 
   /// All required joints are visible.
   tracking,
+}
+
+/// What a just-finished workout unlocked.
+class WorkoutRewards {
+  final int xpGained;
+  final int? newLevel;
+  final List<Badge> newBadges;
+  final List<PersonalRecord> newRecords;
+  final int streakDays;
+
+  const WorkoutRewards({
+    required this.xpGained,
+    this.newLevel,
+    required this.newBadges,
+    required this.newRecords,
+    required this.streakDays,
+  });
+
+  @override
+  int get hashCode =>
+      xpGained.hashCode ^
+      newLevel.hashCode ^
+      newBadges.hashCode ^
+      newRecords.hashCode ^
+      streakDays.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkoutRewards &&
+          runtimeType == other.runtimeType &&
+          xpGained == other.xpGained &&
+          newLevel == other.newLevel &&
+          newBadges == other.newBadges &&
+          newRecords == other.newRecords &&
+          streakDays == other.streakDays;
+}
+
+/// A finished workout as seen by the progress engine.
+class WorkoutStat {
+  final ExerciseKind exercise;
+
+  /// Days since 1970-01-01 in the user's local time zone.
+  final int localDay;
+
+  /// Local hour of day (0..=23) when the workout started.
+  final int localHour;
+  final int reps;
+  final int holdMs;
+  final double averageQuality;
+  final int durationMs;
+  final double calories;
+
+  /// The rep or seconds target the user set.
+  final int target;
+
+  const WorkoutStat({
+    required this.exercise,
+    required this.localDay,
+    required this.localHour,
+    required this.reps,
+    required this.holdMs,
+    required this.averageQuality,
+    required this.durationMs,
+    required this.calories,
+    required this.target,
+  });
+
+  @override
+  int get hashCode =>
+      exercise.hashCode ^
+      localDay.hashCode ^
+      localHour.hashCode ^
+      reps.hashCode ^
+      holdMs.hashCode ^
+      averageQuality.hashCode ^
+      durationMs.hashCode ^
+      calories.hashCode ^
+      target.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkoutStat &&
+          runtimeType == other.runtimeType &&
+          exercise == other.exercise &&
+          localDay == other.localDay &&
+          localHour == other.localHour &&
+          reps == other.reps &&
+          holdMs == other.holdMs &&
+          averageQuality == other.averageQuality &&
+          durationMs == other.durationMs &&
+          calories == other.calories &&
+          target == other.target;
 }

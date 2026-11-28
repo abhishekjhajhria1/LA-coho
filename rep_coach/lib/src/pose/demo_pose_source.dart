@@ -51,6 +51,7 @@ class DemoPoseSource implements PoseSource {
         timestampMs: t,
         mapper: (x, y, canvas) =>
             Offset(x * canvas.width / w, y * canvas.height / h),
+        imageSize: Size(w, h),
       ),
     );
   }

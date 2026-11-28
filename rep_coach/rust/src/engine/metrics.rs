@@ -91,6 +91,11 @@ pub struct Metrics {
     pub feet_width_ratio: Option<f32>,
     /// Vertical wrist difference / torso length.
     pub wrist_height_diff: Option<f32>,
+    /// How far the nose is above the hands, relative to torso length
+    /// (positive = chin over the bar in a pull-up).
+    pub chin_above_hands: Option<f32>,
+    /// Every visible wrist is above its shoulder (hanging, pressing overhead).
+    pub wrists_above_shoulders: Option<bool>,
 }
 
 fn joint_angle(pose: &Pose, a: usize, b: usize, c: usize, thr: f32) -> Option<(f32, f32)> {
@@ -199,6 +204,28 @@ impl Metrics {
             _ => None,
         };
 
+        let wrists: Vec<f32> = [LEFT.wrist, RIGHT.wrist]
+            .into_iter()
+            .filter(|&w| pose.likelihood(w) >= thr)
+            .map(|w| pose.p(w).y)
+            .collect();
+        let chin_above_hands = match torso_len {
+            Some(len) if !wrists.is_empty() && pose.likelihood(super::pose::lm::NOSE) >= thr => {
+                let hands = wrists.iter().sum::<f32>() / wrists.len() as f32;
+                Some((hands - pose.p(super::pose::lm::NOSE).y) / len)
+            }
+            _ => None,
+        };
+        let mut seen = false;
+        let mut all_above = true;
+        for s in [&LEFT, &RIGHT] {
+            if pose.all_visible(&[s.wrist, s.shoulder], thr) {
+                seen = true;
+                all_above &= pose.p(s.wrist).y < pose.p(s.shoulder).y;
+            }
+        }
+        let wrists_above_shoulders = seen.then_some(all_above);
+
         Metrics {
             knee,
             hip,
@@ -212,6 +239,8 @@ impl Metrics {
             knee_width_ratio,
             feet_width_ratio,
             wrist_height_diff,
+            chin_above_hands,
+            wrists_above_shoulders,
         }
     }
 }

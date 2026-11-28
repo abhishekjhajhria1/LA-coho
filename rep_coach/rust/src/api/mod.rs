@@ -2,6 +2,8 @@
 //! exposed to Flutter by `flutter_rust_bridge_codegen generate`.
 
 pub mod exercises;
+pub mod health;
+pub mod progress;
 pub mod session;
 pub mod types;
 

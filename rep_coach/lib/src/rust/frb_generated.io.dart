@@ -4,6 +4,8 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/exercises.dart';
+import 'api/health.dart';
+import 'api/progress.dart';
 import 'api/session.dart';
 import 'api/types.dart';
 
@@ -55,16 +57,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  Badge dco_decode_badge(dynamic raw);
+
+  @protected
+  BadgeTier dco_decode_badge_tier(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  CalorieInput dco_decode_box_autoadd_calorie_input(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
+
+  @protected
+  HeartRateReading dco_decode_box_autoadd_heart_rate_reading(dynamic raw);
+
+  @protected
+  ReadinessInput dco_decode_box_autoadd_readiness_input(dynamic raw);
 
   @protected
   RepEvent dco_decode_box_autoadd_rep_event(dynamic raw);
 
   @protected
   SessionConfig dco_decode_box_autoadd_session_config(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  WorkoutStat dco_decode_box_autoadd_workout_stat(dynamic raw);
+
+  @protected
+  CalorieInput dco_decode_calorie_input(dynamic raw);
 
   @protected
   CameraView dco_decode_camera_view(dynamic raw);
@@ -82,6 +114,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DemoFrame dco_decode_demo_frame(dynamic raw);
 
   @protected
+  ExerciseCategory dco_decode_exercise_category(dynamic raw);
+
+  @protected
   ExerciseInfo dco_decode_exercise_info(dynamic raw);
 
   @protected
@@ -94,6 +129,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FrameFeedback dco_decode_frame_feedback(dynamic raw);
 
   @protected
+  HeartRateReading dco_decode_heart_rate_reading(dynamic raw);
+
+  @protected
+  HeartRateStats dco_decode_heart_rate_stats(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -103,7 +144,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IssueCount dco_decode_issue_count(dynamic raw);
 
   @protected
+  Limb dco_decode_limb(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<Badge> dco_decode_list_badge(dynamic raw);
 
   @protected
   List<CoachCue> dco_decode_list_coach_cue(dynamic raw);
@@ -118,19 +165,70 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<IssueCount> dco_decode_list_issue_count(dynamic raw);
 
   @protected
+  List<PersonalRecord> dco_decode_list_personal_record(dynamic raw);
+
+  @protected
   List<double> dco_decode_list_prim_f_32_loose(dynamic raw);
 
   @protected
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
 
   @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_16_loose(dynamic raw);
+
+  @protected
+  Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<WorkoutStat> dco_decode_list_workout_stat(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
+  HeartRateReading? dco_decode_opt_box_autoadd_heart_rate_reading(dynamic raw);
+
+  @protected
   RepEvent? dco_decode_opt_box_autoadd_rep_event(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  PersonalRecord dco_decode_personal_record(dynamic raw);
+
+  @protected
+  ProgressReport dco_decode_progress_report(dynamic raw);
+
+  @protected
+  Readiness dco_decode_readiness(dynamic raw);
+
+  @protected
+  ReadinessInput dco_decode_readiness_input(dynamic raw);
+
+  @protected
+  ReadinessLevel dco_decode_readiness_level(dynamic raw);
+
+  @protected
+  RecordKind dco_decode_record_kind(dynamic raw);
 
   @protected
   RepEvent dco_decode_rep_event(dynamic raw);
@@ -145,7 +243,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionSummary dco_decode_session_summary(dynamic raw);
 
   @protected
+  Sex dco_decode_sex(dynamic raw);
+
+  @protected
+  TargetSuggestion dco_decode_target_suggestion(dynamic raw);
+
+  @protected
   TrackingState dco_decode_tracking_state(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -158,6 +265,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WorkoutRewards dco_decode_workout_rewards(dynamic raw);
+
+  @protected
+  WorkoutStat dco_decode_workout_stat(dynamic raw);
 
   @protected
   RepSession
@@ -187,10 +300,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  Badge sse_decode_badge(SseDeserializer deserializer);
+
+  @protected
+  BadgeTier sse_decode_badge_tier(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CalorieInput sse_decode_box_autoadd_calorie_input(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
+
+  @protected
+  HeartRateReading sse_decode_box_autoadd_heart_rate_reading(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadinessInput sse_decode_box_autoadd_readiness_input(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RepEvent sse_decode_box_autoadd_rep_event(SseDeserializer deserializer);
@@ -199,6 +336,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionConfig sse_decode_box_autoadd_session_config(
     SseDeserializer deserializer,
   );
+
+  @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  WorkoutStat sse_decode_box_autoadd_workout_stat(SseDeserializer deserializer);
+
+  @protected
+  CalorieInput sse_decode_calorie_input(SseDeserializer deserializer);
 
   @protected
   CameraView sse_decode_camera_view(SseDeserializer deserializer);
@@ -216,6 +365,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DemoFrame sse_decode_demo_frame(SseDeserializer deserializer);
 
   @protected
+  ExerciseCategory sse_decode_exercise_category(SseDeserializer deserializer);
+
+  @protected
   ExerciseInfo sse_decode_exercise_info(SseDeserializer deserializer);
 
   @protected
@@ -228,6 +380,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FrameFeedback sse_decode_frame_feedback(SseDeserializer deserializer);
 
   @protected
+  HeartRateReading sse_decode_heart_rate_reading(SseDeserializer deserializer);
+
+  @protected
+  HeartRateStats sse_decode_heart_rate_stats(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -237,7 +395,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IssueCount sse_decode_issue_count(SseDeserializer deserializer);
 
   @protected
+  Limb sse_decode_limb(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<Badge> sse_decode_list_badge(SseDeserializer deserializer);
 
   @protected
   List<CoachCue> sse_decode_list_coach_cue(SseDeserializer deserializer);
@@ -254,19 +418,74 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<IssueCount> sse_decode_list_issue_count(SseDeserializer deserializer);
 
   @protected
+  List<PersonalRecord> sse_decode_list_personal_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<double> sse_decode_list_prim_f_32_loose(SseDeserializer deserializer);
 
   @protected
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
 
   @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer);
+
+  @protected
+  Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<WorkoutStat> sse_decode_list_workout_stat(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
+  HeartRateReading? sse_decode_opt_box_autoadd_heart_rate_reading(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RepEvent? sse_decode_opt_box_autoadd_rep_event(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  PersonalRecord sse_decode_personal_record(SseDeserializer deserializer);
+
+  @protected
+  ProgressReport sse_decode_progress_report(SseDeserializer deserializer);
+
+  @protected
+  Readiness sse_decode_readiness(SseDeserializer deserializer);
+
+  @protected
+  ReadinessInput sse_decode_readiness_input(SseDeserializer deserializer);
+
+  @protected
+  ReadinessLevel sse_decode_readiness_level(SseDeserializer deserializer);
+
+  @protected
+  RecordKind sse_decode_record_kind(SseDeserializer deserializer);
 
   @protected
   RepEvent sse_decode_rep_event(SseDeserializer deserializer);
@@ -281,7 +500,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SessionSummary sse_decode_session_summary(SseDeserializer deserializer);
 
   @protected
+  Sex sse_decode_sex(SseDeserializer deserializer);
+
+  @protected
+  TargetSuggestion sse_decode_target_suggestion(SseDeserializer deserializer);
+
+  @protected
   TrackingState sse_decode_tracking_state(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -294,6 +522,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WorkoutRewards sse_decode_workout_rewards(SseDeserializer deserializer);
+
+  @protected
+  WorkoutStat sse_decode_workout_stat(SseDeserializer deserializer);
 
   @protected
   void
@@ -327,10 +561,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_badge(Badge self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_badge_tier(BadgeTier self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_calorie_input(
+    CalorieInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_heart_rate_reading(
+    HeartRateReading self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_readiness_input(
+    ReadinessInput self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_rep_event(
@@ -343,6 +604,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     SessionConfig self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_workout_stat(
+    WorkoutStat self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_calorie_input(CalorieInput self, SseSerializer serializer);
 
   @protected
   void sse_encode_camera_view(CameraView self, SseSerializer serializer);
@@ -360,6 +636,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_demo_frame(DemoFrame self, SseSerializer serializer);
 
   @protected
+  void sse_encode_exercise_category(
+    ExerciseCategory self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_exercise_info(ExerciseInfo self, SseSerializer serializer);
 
   @protected
@@ -372,6 +654,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_frame_feedback(FrameFeedback self, SseSerializer serializer);
 
   @protected
+  void sse_encode_heart_rate_reading(
+    HeartRateReading self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_heart_rate_stats(
+    HeartRateStats self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -381,7 +675,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_issue_count(IssueCount self, SseSerializer serializer);
 
   @protected
+  void sse_encode_limb(Limb self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_badge(List<Badge> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_coach_cue(List<CoachCue> self, SseSerializer serializer);
@@ -402,6 +702,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_personal_record(
+    List<PersonalRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_f_32_loose(
     List<double> self,
     SseSerializer serializer,
@@ -414,19 +720,97 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_16_loose(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_16_strict(
+    Uint16List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_workout_stat(
+    List<WorkoutStat> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_heart_rate_reading(
+    HeartRateReading? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_rep_event(
     RepEvent? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_personal_record(
+    PersonalRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_progress_report(
+    ProgressReport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_readiness(Readiness self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_readiness_input(
+    ReadinessInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_readiness_level(
+    ReadinessLevel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_kind(RecordKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_rep_event(RepEvent self, SseSerializer serializer);
@@ -444,7 +828,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_sex(Sex self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_target_suggestion(
+    TargetSuggestion self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_tracking_state(TrackingState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -457,6 +853,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_workout_rewards(
+    WorkoutRewards self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workout_stat(WorkoutStat self, SseSerializer serializer);
 }
 
 // Section: wire_class

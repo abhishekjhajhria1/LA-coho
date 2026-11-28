@@ -114,11 +114,9 @@ class _RecordTile extends StatelessWidget {
     final main = info.isTimed
         ? '${formatClock(record.holdMs)} hold'
         : '${record.reps} reps';
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return Material(
+      color: const Color(0xFF161C22),
+      borderRadius: BorderRadius.circular(16),
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: color.withValues(alpha: 0.18),

@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../rust/api/types.dart';
+import '../services/heart_rate.dart';
 import '../util/exercise_ui.dart';
+import '../workout/workout_plan.dart';
 import 'workout_screen.dart';
 
-/// How-to guide, camera setup advice and set configuration.
+/// How-to guide, camera setup advice and workout configuration.
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({super.key, required this.info});
 
@@ -16,21 +18,196 @@ class ExerciseDetailScreen extends StatefulWidget {
 }
 
 class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
-  late int _target = widget.info.defaultTarget;
+  late WorkoutPlan _plan = WorkoutPlan(target: widget.info.defaultTarget);
   bool _voice = true;
+  TargetSuggestion? _suggestion;
+  bool _suggestionLoaded = false;
 
   int get _step => widget.info.isTimed ? 5 : 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_suggestionLoaded) return;
+    _suggestionLoaded = true;
+    Services.of(context).progress.suggestion(widget.info.kind).then((s) {
+      if (mounted) setState(() => _suggestion = s);
+    });
+  }
 
   void _start({required bool demo}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WorkoutScreen(
           info: widget.info,
-          target: _target,
+          plan: _plan,
           demo: demo,
           voiceEnabled: _voice,
         ),
       ),
+    );
+  }
+
+  Widget _stepper(
+    String label,
+    int value,
+    String unit,
+    int step,
+    int min,
+    int max,
+    ValueChanged<int> onChanged, {
+    Key? valueKey,
+  }) {
+    return Row(
+      children: [
+        Expanded(child: Text(label)),
+        IconButton.filledTonal(
+          tooltip: 'Decrease $label',
+          onPressed: value - step >= min ? () => onChanged(value - step) : null,
+          icon: const Icon(Icons.remove),
+        ),
+        SizedBox(
+          width: 84,
+          child: Text(
+            '$value$unit',
+            key: valueKey,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+        ),
+        IconButton.filledTonal(
+          tooltip: 'Increase $label',
+          onPressed: value + step <= max ? () => onChanged(value + step) : null,
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    );
+  }
+
+  Widget _planEditor() {
+    final info = widget.info;
+    final p = _plan;
+    final unit = info.isTimed ? 's' : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!info.isTimed)
+          SegmentedButton<WorkoutMode>(
+            segments: const [
+              ButtonSegment(
+                value: WorkoutMode.target,
+                label: Text('Sets'),
+                icon: Icon(Icons.flag_outlined),
+              ),
+              ButtonSegment(
+                value: WorkoutMode.amrap,
+                label: Text('AMRAP'),
+                icon: Icon(Icons.timer_outlined),
+              ),
+              ButtonSegment(
+                value: WorkoutMode.tabata,
+                label: Text('Tabata'),
+                icon: Icon(Icons.repeat),
+              ),
+            ],
+            selected: {p.mode},
+            onSelectionChanged: (s) =>
+                setState(() => _plan = p.copyWith(mode: s.first)),
+          ),
+        const SizedBox(height: 12),
+        switch (p.mode) {
+          WorkoutMode.target => Column(
+            children: [
+              _stepper(
+                info.isTimed ? 'Hold' : 'Reps',
+                p.target,
+                unit,
+                _step,
+                _step,
+                300,
+                (v) => setState(() => _plan = p.copyWith(target: v)),
+                valueKey: const Key('target-value'),
+              ),
+              _stepper(
+                'Sets',
+                p.sets,
+                '',
+                1,
+                1,
+                10,
+                (v) => setState(() => _plan = p.copyWith(sets: v)),
+              ),
+              if (p.sets > 1)
+                _stepper(
+                  'Rest',
+                  p.restSeconds,
+                  's',
+                  15,
+                  15,
+                  300,
+                  (v) => setState(() => _plan = p.copyWith(restSeconds: v)),
+                ),
+            ],
+          ),
+          WorkoutMode.amrap => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('As many reps as possible in:'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final s in const [30, 60, 120, 180, 300])
+                    ChoiceChip(
+                      label: Text(s < 60 ? '${s}s' : '${s ~/ 60} min'),
+                      selected: p.timeCapSeconds == s,
+                      onSelected: (_) =>
+                          setState(() => _plan = p.copyWith(timeCapSeconds: s)),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          WorkoutMode.tabata => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Intervals'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (w, r) in const [(20, 10), (30, 15), (40, 20)])
+                    ChoiceChip(
+                      label: Text('$w on / $r off'),
+                      selected: p.workSeconds == w && p.roundRestSeconds == r,
+                      onSelected: (_) => setState(
+                        () => _plan = p.copyWith(
+                          workSeconds: w,
+                          roundRestSeconds: r,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              _stepper(
+                'Rounds',
+                p.rounds,
+                '',
+                1,
+                2,
+                12,
+                (v) => setState(() => _plan = p.copyWith(rounds: v)),
+              ),
+            ],
+          ),
+        },
+        const SizedBox(height: 4),
+        Text(
+          p.describe(info),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white60),
+        ),
+      ],
     );
   }
 
@@ -39,7 +216,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     final info = widget.info;
     final color = exerciseColor(info.kind);
     final theme = Theme.of(context);
-    final cameraAvailable = Services.of(context).cameraAvailable;
+    final services = Services.of(context);
+    final hrConnected = services.heartRate.connection == HrConnection.connected;
+    final s = _suggestion;
 
     return Scaffold(
       appBar: AppBar(title: Text(info.name)),
@@ -73,6 +252,26 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          if (s != null &&
+              s.target != _plan.target &&
+              _plan.mode == WorkoutMode.target)
+            _Section(
+              icon: Icons.auto_graph,
+              title:
+                  'Coach suggests ${s.target}${info.isTimed ? ' s' : ' reps'}',
+              color: color,
+              child: Row(
+                children: [
+                  Expanded(child: Text(s.reason)),
+                  TextButton(
+                    onPressed: () => setState(
+                      () => _plan = _plan.copyWith(target: s.target),
+                    ),
+                    child: const Text('Use'),
+                  ),
+                ],
+              ),
+            ),
           _Section(
             icon: Icons.videocam_outlined,
             title: 'Camera setup · ${cameraViewLabel(info.cameraView)}',
@@ -128,39 +327,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             ),
           ),
           _Section(
-            icon: Icons.flag_outlined,
-            title: info.isTimed ? 'Hold target' : 'Reps per set',
+            icon: Icons.tune,
+            title: 'Your workout',
             color: color,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton.filledTonal(
-                  tooltip: 'Decrease',
-                  onPressed: _target > _step
-                      ? () => setState(() => _target -= _step)
-                      : null,
-                  icon: const Icon(Icons.remove),
-                ),
-                SizedBox(
-                  width: 120,
-                  child: Text(
-                    info.isTimed ? '$_target s' : '$_target',
-                    key: const Key('target-value'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Increase',
-                  onPressed: _target < 300
-                      ? () => setState(() => _target += _step)
-                      : null,
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
+            child: _planEditor(),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -170,12 +340,30 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             value: _voice,
             onChanged: (v) => setState(() => _voice = v),
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              hrConnected ? Icons.favorite : Icons.favorite_border,
+              color: hrConnected ? Colors.redAccent : null,
+            ),
+            title: Text(
+              hrConnected
+                  ? 'Heart rate: ${services.heartRate.deviceName}'
+                  : 'No heart-rate sensor',
+            ),
+            subtitle: Text(
+              hrConnected
+                  ? 'Live BPM, zones and accurate calories'
+                  : 'Pair a chest strap or watch in Profile for live BPM',
+            ),
+          ),
           const SizedBox(height: 8),
-          if (cameraAvailable)
+          if (services.cameraAvailable)
             FilledButton.icon(
               onPressed: () => _start(demo: false),
               icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Start workout'),
+              style: FilledButton.styleFrom(backgroundColor: color),
             ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -185,8 +373,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Pose detection runs entirely on your phone. No video is recorded '
-            'or uploaded.',
+            'Pose detection runs entirely on your phone. No video is recorded or uploaded.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54),
           ),

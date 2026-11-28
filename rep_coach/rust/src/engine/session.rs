@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::counter::{CounterEvent, RepCounter};
-use super::exercises::{self, ExerciseSpec, HoldSpec, Mode, RepSpec, Signal};
+use super::exercises::{self, Eccentric, ExerciseSpec, HoldSpec, Mode, RepSpec, Signal};
 use super::filter::OneEuroFilter;
 use super::metrics::Metrics;
 use super::pose::Pose;
@@ -99,6 +99,10 @@ pub struct Session {
     clean_streak: u32,
     last_rep_arm: Option<(usize, i64)>,
     last_partial_arm: Option<(usize, i64)>,
+    /// Pull-ups: highest the chin got relative to the hands this rep.
+    rep_max_chin: Option<f32>,
+    /// Reps per side for two-channel exercises.
+    limb_reps: [u32; 2],
 
     rep_events: Vec<RepEvent>,
     issue_counts: BTreeMap<CueKind, u32>,
@@ -118,7 +122,15 @@ fn signal_values(signal: Signal, m: &Metrics) -> [Option<f32>; 2] {
         Signal::ElbowAvg => [m.elbow.avg(), None],
         Signal::ElbowPerArm => [m.elbow.left(), m.elbow.right()],
         Signal::HipAvg => [m.hip.avg(), None],
+        Signal::HipPerLeg => [m.hip.left(), m.hip.right()],
         Signal::ShoulderAvg => [m.shoulder.avg(), None],
+        Signal::PlankDepth => {
+            let legs_straight = m.knee.avg().is_some_and(|k| k > 140.0);
+            let lean = m
+                .torso_lean
+                .map(|l| if legs_straight { l } else { l.min(45.0) });
+            [lean, None]
+        }
     }
 }
 
@@ -132,6 +144,18 @@ fn posture_ok(kind: ExerciseKind, pose: &Pose, m: &Metrics, thr: f32) -> bool {
         ExerciseKind::PushUp => m.torso_lean.is_some_and(|l| l > 45.0),
         // Sit-ups happen with the knees bent (rules out bending over while standing).
         ExerciseKind::SitUp => m.knee.avg().is_some_and(|k| k < 130.0),
+        // Lying on the back with bent knees.
+        ExerciseKind::GluteBridge => {
+            m.knee.avg().is_some_and(|k| k < 130.0) && m.torso_lean.is_some_and(|l| l > 45.0)
+        }
+        // Plank position.
+        ExerciseKind::MountainClimber => m.torso_lean.is_some_and(|l| l > 45.0),
+        // Upright torso (not a push-up).
+        ExerciseKind::TricepDip => m.torso_lean.is_some_and(|l| l < 40.0),
+        // Standing up.
+        ExerciseKind::HighKnees => m.torso_lean.is_some_and(|l| l < 35.0),
+        // Hanging from a bar: hands above the shoulders.
+        ExerciseKind::PullUp => m.wrists_above_shoulders == Some(true),
         ExerciseKind::ShoulderPress => {
             // Wrists must be above the elbows (forearms pointing up).
             let mut seen = false;
@@ -154,7 +178,7 @@ fn quality(issues: &BTreeSet<CueKind>) -> u8 {
     for i in issues {
         q -= match i {
             CueKind::NotDeepEnough => 25,
-            CueKind::TooFast | CueKind::NotFullyExtended => 10,
+            CueKind::TooFast | CueKind::NotFullyExtended | CueKind::LoweringTooFast => 10,
             _ => 15,
         };
     }
@@ -178,8 +202,7 @@ impl Session {
     pub fn new(kind: ExerciseKind, cfg: SessionConfig) -> Self {
         let spec = exercises::spec(kind);
         let channels = match spec.mode {
-            Mode::Reps(r) if r.signal == Signal::ElbowPerArm => 2,
-            Mode::Reps(_) => 1,
+            Mode::Reps(r) => r.signal.channels(),
             Mode::Hold(_) => 0,
         };
         let counters = match spec.mode {
@@ -206,6 +229,8 @@ impl Session {
             clean_streak: 0,
             last_rep_arm: None,
             last_partial_arm: None,
+            rep_max_chin: None,
+            limb_reps: [0, 0],
             rep_events: vec![],
             issue_counts: BTreeMap::new(),
             no_pose_since: None,
@@ -342,6 +367,9 @@ impl Session {
                 }
             }
             if self.rep_in_progress {
+                if let Some(c) = m.chin_above_hands {
+                    self.rep_max_chin = Some(self.rep_max_chin.map_or(c, |x| x.max(c)));
+                }
                 if let Some(r) = m.feet_width_ratio {
                     let ema = self.rep_feet_ema.map_or(r, |e| e + 0.35 * (r - e));
                     self.rep_feet_ema = Some(ema);
@@ -366,6 +394,7 @@ impl Session {
                         self.rep_issues.clear();
                         self.rep_feet_ema = None;
                         self.rep_max_feet_ratio = None;
+                        self.rep_max_chin = None;
                         self.tracker.clear();
                     }
                     if !lockout_ok && self.reps > 0 {
@@ -374,7 +403,8 @@ impl Session {
                     }
                 }
                 CounterEvent::Partial { .. } => {
-                    let duplicate = matches!(self.last_partial_arm, Some((a, t)) if a != arm && ts - t <= MERGE_WINDOW_MS);
+                    let duplicate = spec.merge_channels
+                        && matches!(self.last_partial_arm, Some((a, t)) if a != arm && ts - t <= MERGE_WINDOW_MS);
                     self.last_partial_arm = Some((arm, ts));
                     if !duplicate {
                         self.partial_reps += 1;
@@ -389,14 +419,28 @@ impl Session {
                     duration_ms,
                     full_range,
                     too_fast,
+                    out_ms,
+                    return_ms,
+                    range_pct,
                     ..
                 } => {
-                    let merged = matches!(self.last_rep_arm, Some((a, t)) if a != arm && ts - t <= MERGE_WINDOW_MS);
+                    let merged = spec.merge_channels
+                        && matches!(self.last_rep_arm, Some((a, t)) if a != arm && ts - t <= MERGE_WINDOW_MS);
                     if merged {
+                        // Second arm of a two-arm rep: same rep, both sides.
                         self.last_rep_arm = None;
+                        self.limb_reps[arm] += 1;
+                        if let Some(last) = self.rep_events.last_mut() {
+                            last.limb = Limb::Both;
+                        }
                         continue;
                     }
                     self.last_rep_arm = Some((arm, ts));
+                    let limb = match (self.counters.len(), arm) {
+                        (1, _) => Limb::Both,
+                        (_, 0) => Limb::Left,
+                        _ => Limb::Right,
+                    };
                     let mut issues = std::mem::take(&mut self.rep_issues);
                     // Issues still active at the end of the rep belong to it too.
                     issues.extend(self.tracker.active.iter().copied());
@@ -417,6 +461,21 @@ impl Session {
                         issues.insert(CueKind::TooFast);
                         event_cues.push(CueKind::TooFast);
                     }
+                    let lowering_ms = match spec.eccentric {
+                        Eccentric::Out => Some(out_ms),
+                        Eccentric::Return => Some(return_ms),
+                        Eccentric::None => None,
+                    };
+                    if spec.min_eccentric_ms > 0
+                        && lowering_ms.is_some_and(|ms| ms < spec.min_eccentric_ms)
+                    {
+                        issues.insert(CueKind::LoweringTooFast);
+                        event_cues.push(CueKind::LoweringTooFast);
+                    }
+                    if kind == ExerciseKind::PullUp && self.rep_max_chin.is_some_and(|c| c < 0.0) {
+                        issues.insert(CueKind::ChinBelowBar);
+                        event_cues.push(CueKind::ChinBelowBar);
+                    }
                     self.count_issues(&issues);
                     if !full_range && !self.cfg.count_shallow_reps {
                         self.partial_reps += 1;
@@ -424,6 +483,9 @@ impl Session {
                         continue;
                     }
                     self.reps += 1;
+                    if limb != Limb::Both || self.counters.len() == 2 {
+                        self.limb_reps[arm] += 1;
+                    }
                     let q = quality(&issues);
                     if q >= CLEAN_QUALITY {
                         self.clean_streak += 1;
@@ -439,6 +501,10 @@ impl Session {
                         quality: q,
                         full_range,
                         issues: issues.into_iter().collect(),
+                        out_ms,
+                        return_ms,
+                        range_pct,
+                        limb,
                     };
                     self.rep_events.push(ev.clone());
                     fb.rep_event = Some(ev);
@@ -554,7 +620,22 @@ impl Session {
                 ),
                 (BodySwinging, only(active, swing(10.0)), 150),
             ],
-            ExerciseKind::JumpingJack | ExerciseKind::SitUp => vec![],
+            ExerciseKind::PullUp => vec![(BodySwinging, only(active, swing(15.0)), 200)],
+            ExerciseKind::TricepDip => vec![(
+                TorsoLeaning,
+                only(active, m.torso_lean.map(|l| l > 35.0)),
+                300,
+            )],
+            ExerciseKind::WallSit => vec![
+                (NotDeepEnough, m.knee.avg().map(|k| k > 112.0), 400),
+                (TorsoLeaning, m.torso_lean.map(|l| l > 25.0), 400),
+            ],
+            ExerciseKind::JumpingJack
+            | ExerciseKind::SitUp
+            | ExerciseKind::GluteBridge
+            | ExerciseKind::HighKnees
+            | ExerciseKind::Burpee
+            | ExerciseKind::MountainClimber => vec![],
         }
     }
 
@@ -669,12 +750,44 @@ impl Session {
         ts: i64,
         dt: i64,
     ) -> FrameFeedback {
-        let body_line = metrics.and_then(|m| m.body_line.avg());
-        let in_posture = metrics
-            .and_then(|m| m.torso_lean)
-            .is_some_and(|lean| lean > spec.min_torso_lean)
-            && body_line.is_some();
-        let tracking = match (metrics, body_line) {
+        // The measurement that defines the hold, whether the person is in the
+        // hold position at all, and whether the clock may run.
+        let (signal, in_posture, form_ok) = match (spec, metrics) {
+            (_, None) => (None, false, false),
+            (
+                HoldSpec::Plank {
+                    min_body_line,
+                    min_torso_lean,
+                },
+                Some(m),
+            ) => {
+                let line = m.body_line.avg();
+                let horizontal = m.torso_lean.is_some_and(|l| l > min_torso_lean);
+                (
+                    line,
+                    horizontal && line.is_some(),
+                    line.is_some_and(|a| a >= min_body_line),
+                )
+            }
+            (
+                HoldSpec::WallSit {
+                    posture_knee,
+                    max_knee,
+                    max_torso_lean,
+                },
+                Some(m),
+            ) => {
+                let knee = m.knee.avg();
+                let upright = m.torso_lean.is_some_and(|l| l < 45.0);
+                (
+                    knee,
+                    upright && knee.is_some_and(|k| k < posture_knee),
+                    knee.is_some_and(|k| k <= max_knee)
+                        && m.torso_lean.is_some_and(|l| l <= max_torso_lean),
+                )
+            }
+        };
+        let tracking = match (metrics, signal) {
             (None, _) => TrackingState::NoPerson,
             (Some(_), None) => TrackingState::PartialBody,
             (Some(_), Some(_)) => TrackingState::Tracking,
@@ -713,10 +826,7 @@ impl Session {
         }
         self.hold.was_ready = ready;
 
-        let good = ready
-            && body_line.is_some_and(|a| a >= spec.min_body_line)
-            && !self.tracker.active.contains(&CueKind::HipsSagging)
-            && !self.tracker.active.contains(&CueKind::HipsPiking);
+        let good = ready && form_ok && self.tracker.active.is_empty();
         if good {
             self.hold.total_ms += dt;
             self.hold.streak_ms += dt;
@@ -736,9 +846,15 @@ impl Session {
             self.waiting_since = None;
         }
 
-        let smoothed = body_line.map(|a| self.hold_filter.filter(a, ts));
-        // Progress shows how straight the body line is.
-        let progress = smoothed.map_or(0.0, |a| ((a - 140.0) / (175.0 - 140.0)).clamp(0.0, 1.0));
+        let smoothed = signal.map(|a| self.hold_filter.filter(a, ts));
+        // Progress shows how close the position is to ideal.
+        let progress = smoothed.map_or(0.0, |a| {
+            let p = match spec {
+                HoldSpec::Plank { .. } => (a - 140.0) / (175.0 - 140.0),
+                HoldSpec::WallSit { .. } => (170.0 - a) / (170.0 - 95.0),
+            };
+            p.clamp(0.0, 1.0)
+        });
         let mut fb = self.feedback(phase, progress, tracking, smoothed);
         fb.cues = self.select_cues(&event_cues, ts);
         fb
@@ -810,6 +926,39 @@ impl Session {
             issues,
             rep_qualities: self.rep_events.iter().map(|e| e.quality).collect(),
             tips,
+            left_reps: if self.counters.len() == 2 {
+                self.limb_reps[0]
+            } else {
+                0
+            },
+            right_reps: if self.counters.len() == 2 {
+                self.limb_reps[1]
+            } else {
+                0
+            },
+            average_out_ms: self
+                .rep_events
+                .iter()
+                .map(|e| e.out_ms)
+                .sum::<u32>()
+                .checked_div(n)
+                .unwrap_or(0),
+            average_return_ms: self
+                .rep_events
+                .iter()
+                .map(|e| e.return_ms)
+                .sum::<u32>()
+                .checked_div(n)
+                .unwrap_or(0),
+            average_range_pct: if n > 0 {
+                self.rep_events
+                    .iter()
+                    .map(|e| e.range_pct as f32)
+                    .sum::<f32>()
+                    / n as f32
+            } else {
+                0.0
+            },
         }
     }
 }

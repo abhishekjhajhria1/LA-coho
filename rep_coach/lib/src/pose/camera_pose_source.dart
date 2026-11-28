@@ -126,6 +126,12 @@ class CameraPoseSource implements PoseSource {
       if (_disposed) return;
       final imageSize = Size(image.width.toDouble(), image.height.toDouble());
       final lens = camera.lensDirection;
+      final sideways =
+          rotation == InputImageRotation.rotation90deg ||
+          rotation == InputImageRotation.rotation270deg;
+      final upright = sideways && !Platform.isIOS
+          ? imageSize.flipped
+          : imageSize;
       _frames.add(
         PoseFrame(
           landmarks: poses.isEmpty ? null : _flatten(poses.first),
@@ -134,6 +140,7 @@ class CameraPoseSource implements PoseSource {
             _translateX(x, canvas, imageSize, rotation, lens),
             _translateY(y, canvas, imageSize, rotation),
           ),
+          imageSize: upright,
         ),
       );
     } catch (_) {
