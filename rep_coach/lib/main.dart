@@ -38,6 +38,17 @@ Future<void> _start() async {
     // Never leave the user staring at a blank screen: explain what failed.
     runApp(StartupErrorApp(error: error, stack: stack));
   }
+  WidgetsBinding.instance.addPostFrameCallback((_) => _reportStarted());
+}
+
+/// Tells the Android side that the first frame is on screen, so its crash
+/// recorder knows start-up succeeded.
+Future<void> _reportStarted() async {
+  try {
+    await const MethodChannel('repup/startup').invokeMethod<void>('ready');
+  } catch (_) {
+    // Not on Android, or running in a test.
+  }
 }
 
 /// Shown if the app cannot start (for example the native engine failed to

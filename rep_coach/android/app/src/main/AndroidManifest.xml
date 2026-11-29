@@ -37,8 +37,27 @@
 
     <application
         android:label="RepUp"
-        android:name="${applicationName}"
+        android:name=".RepUpApplication"
         android:icon="@mipmap/ic_launcher">
+        <!-- Launcher entry, in a separate small process: if the main process
+             crashes during start-up, the next launch can still show why. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="true"
+            android:process=":launcher"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".CrashReportActivity"
+            android:exported="false"
+            android:process=":launcher"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.NoActionBar"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -56,10 +75,6 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
             <!-- Health Connect permission rationale (Android 13 and lower). -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>

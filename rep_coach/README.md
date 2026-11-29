@@ -173,8 +173,21 @@ demo**.
 
 `flutter build apk --release` produces one APK for all of these. For Google
 Play, `flutter build appbundle` lets the store deliver the right slice to each
-phone. If startup ever fails, the app shows the error with a **Copy details**
-button instead of closing.
+phone.
+
+### When the app won't start
+
+- A Dart error during start-up shows a "RepUp couldn't start" screen.
+- A crash below Flutter (Java/Kotlin, native engine or GPU driver, ANR) is
+  recorded by `CrashRecorder` (uncaught-exception handler plus Android's
+  `ApplicationExitInfo`, including the native tombstone). The next launch
+  shows a plain Android screen with the details, **Copy details** /
+  **Share details**, and **Try compatibility mode**, which restarts with the
+  Skia renderer instead of Impeller.
+- The launcher entry (`LaunchActivity`) runs in a separate `:launcher`
+  process, so it works even when the main process dies in a plugin's start-up
+  code.
+- Release builds skip R8 shrinking (`shrink=false` in `android/gradle.properties`).
 
 ### Community server
 
