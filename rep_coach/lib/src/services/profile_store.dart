@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../rust/api/health.dart' as health;
 import '../rust/api/types.dart';
 
-/// Personal details used for calories, heart-rate zones and the community.
+/// Personal details used for calories, heart-rate zones and the crew. Stored
+/// only on this phone.
 class UserProfile {
   const UserProfile({
     this.name = '',
@@ -15,9 +17,8 @@ class UserProfile {
     this.maxHrOverride,
     this.saveToHealth = true,
     this.healthConnected = false,
-    this.serverUrl = '',
-    this.authToken,
-    this.username,
+    this.onboarded = false,
+    this.voiceCoach = true,
   });
 
   final String name;
@@ -34,14 +35,16 @@ class UserProfile {
   /// The user granted access to Apple Health / Health Connect.
   final bool healthConnected;
 
-  /// RepUp community server (empty = not configured).
-  final String serverUrl;
-  final String? authToken;
-  final String? username;
+  /// The first-run welcome and permission walkthrough is done.
+  final bool onboarded;
+
+  /// Spoken counts and form cues by default.
+  final bool voiceCoach;
 
   int get maxHr => maxHrOverride ?? health.maxHeartRate(age: age);
 
-  bool get signedIn => serverUrl.isNotEmpty && authToken != null;
+  /// The name friends see, or a neutral default.
+  String get displayName => name.trim().isEmpty ? 'You' : name.trim();
 
   UserProfile copyWith({
     String? name,
@@ -51,9 +54,8 @@ class UserProfile {
     int? Function()? maxHrOverride,
     bool? saveToHealth,
     bool? healthConnected,
-    String? serverUrl,
-    String? Function()? authToken,
-    String? Function()? username,
+    bool? onboarded,
+    bool? voiceCoach,
   }) => UserProfile(
     name: name ?? this.name,
     age: age ?? this.age,
@@ -62,9 +64,8 @@ class UserProfile {
     maxHrOverride: maxHrOverride != null ? maxHrOverride() : this.maxHrOverride,
     saveToHealth: saveToHealth ?? this.saveToHealth,
     healthConnected: healthConnected ?? this.healthConnected,
-    serverUrl: serverUrl ?? this.serverUrl,
-    authToken: authToken != null ? authToken() : this.authToken,
-    username: username != null ? username() : this.username,
+    onboarded: onboarded ?? this.onboarded,
+    voiceCoach: voiceCoach ?? this.voiceCoach,
   );
 
   Map<String, Object?> toJson() => {
@@ -75,11 +76,11 @@ class UserProfile {
     'maxHrOverride': maxHrOverride,
     'saveToHealth': saveToHealth,
     'healthConnected': healthConnected,
-    'serverUrl': serverUrl,
-    'authToken': authToken,
-    'username': username,
+    'onboarded': onboarded,
+    'voiceCoach': voiceCoach,
   };
 
+  /// Tolerates older saved profiles (which had server fields) and bad data.
   static UserProfile fromJson(Object? json) {
     if (json is! Map) return const UserProfile();
     int? asInt(Object? v) => v is num ? v.toInt() : null;
@@ -93,9 +94,8 @@ class UserProfile {
       maxHrOverride: asInt(json['maxHrOverride']),
       saveToHealth: json['saveToHealth'] as bool? ?? true,
       healthConnected: json['healthConnected'] as bool? ?? false,
-      serverUrl: json['serverUrl'] as String? ?? '',
-      authToken: json['authToken'] as String?,
-      username: json['username'] as String?,
+      onboarded: json['onboarded'] as bool? ?? false,
+      voiceCoach: json['voiceCoach'] as bool? ?? true,
     );
   }
 }
@@ -109,21 +109,15 @@ class PrefsProfileStore implements ProfileStore {
   static const _key = 'user_profile_v1';
   late final SharedPreferencesAsync _prefs = SharedPreferencesAsync();
 
-  /// Server baked in at build time: `--dart-define=REP_COACH_SERVER=https://...`.
-  static const defaultServer = String.fromEnvironment('REP_COACH_SERVER');
-
   @override
   Future<UserProfile> load() async {
     try {
       final raw = await _prefs.getString(_key);
-      final profile = raw == null
+      return raw == null
           ? const UserProfile()
           : UserProfile.fromJson(jsonDecode(raw));
-      return profile.serverUrl.isEmpty && defaultServer.isNotEmpty
-          ? profile.copyWith(serverUrl: defaultServer)
-          : profile;
     } catch (_) {
-      return const UserProfile(serverUrl: defaultServer);
+      return const UserProfile();
     }
   }
 
@@ -141,4 +135,28 @@ class MemoryProfileStore implements ProfileStore {
 
   @override
   Future<void> save(UserProfile profile) async => _profile = profile;
+}
+
+/// The user's profile, observable by the UI.
+class UserSession extends ChangeNotifier {
+  UserSession(this._store);
+
+  final ProfileStore _store;
+  UserProfile _profile = const UserProfile();
+
+  UserProfile get profile => _profile;
+
+  Future<void> load() async {
+    _profile = await _store.load();
+    notifyListeners();
+  }
+
+  Future<void> update(UserProfile profile) async {
+    _profile = profile;
+    notifyListeners();
+    await _store.save(profile);
+  }
+
+  @visibleForTesting
+  set profileForTest(UserProfile p) => _profile = p;
 }

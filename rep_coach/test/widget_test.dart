@@ -7,8 +7,10 @@ import 'package:rep_coach/src/screens/workout_screen.dart';
 import 'package:rep_coach/src/services/health_service.dart';
 import 'package:rep_coach/src/services/heart_rate.dart';
 import 'package:rep_coach/src/services/history_store.dart';
+import 'package:rep_coach/src/services/permissions.dart';
 import 'package:rep_coach/src/services/profile_store.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
+import 'package:rep_coach/src/ui/luxe.dart';
 import 'package:rep_coach/src/workout/workout_plan.dart';
 
 import 'test_helpers.dart';
@@ -18,11 +20,15 @@ AppServices testServices({
   ProfileStore? profile,
   HealthService health = const NoHealthService(),
   HeartRateMonitor? heartRate,
+  Permissions? permissions,
+  bool cameraAvailable = false,
 }) => AppServices(
   history: history ?? MemoryHistoryStore(),
   createVoice: VoiceCoach.silent,
-  cameraAvailable: false,
-  profileStore: profile,
+  cameraAvailable: cameraAvailable,
+  profileStore:
+      profile ?? MemoryProfileStore(const UserProfile(onboarded: true)),
+  permissions: permissions,
   health: health,
   heartRate: heartRate,
   demoHeartRate: SimulatedHeartRateMonitor(tick: const Duration(days: 1)),
@@ -55,32 +61,40 @@ void main() {
     await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
 
-    expect(find.text('RepUp'), findsOneWidget);
-    expect(find.text('Programs'), findsOneWidget);
-    expect(find.text('Full Body Blast'), findsOneWidget);
+    expect(find.byKey(const Key('quick-start')), findsOneWidget);
+    expect(find.text('PROGRAMS'), findsOneWidget);
+    expect(find.text('Full Body Blast'), findsWidgets);
     expect(find.text('Connect Health & wearables'), findsOneWidget);
 
     // Category filters narrow the list.
     final main = find.byType(Scrollable).first;
-    // Visible exercises before filtering.
+    // The movement list, before filtering.
+    await tester.scrollUntilVisible(find.text('Squat'), 300, scrollable: main);
     expect(find.text('Squat'), findsOneWidget);
     // The chip row scrolls horizontally; bring Cardio into view first.
-    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Cardio'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(LuxeChoice, 'Cardio'),
+      300,
+      scrollable: main,
+    );
+    await tester.ensureVisible(find.widgetWithText(LuxeChoice, 'Cardio'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Cardio'));
+    await tester.tap(find.widgetWithText(LuxeChoice, 'Cardio'));
     await tester.pumpAndSettle();
-    // Squat is gone even though we haven't scrolled the list yet.
+    // Squat is gone from the filtered list.
     expect(find.text('Squat'), findsNothing);
     expect(find.text('Jumping jack'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Burpee'), 300, scrollable: main);
     expect(find.text('Burpee'), findsOneWidget);
     expect(find.text('Squat'), findsNothing);
     await tester.scrollUntilVisible(
-      find.widgetWithText(ChoiceChip, 'All'),
+      find.widgetWithText(LuxeChoice, 'All'),
       -300,
       scrollable: main,
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.ensureVisible(find.widgetWithText(LuxeChoice, 'All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(LuxeChoice, 'All'));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
@@ -88,21 +102,30 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Squat'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Squat'));
     await tester.pumpAndSettle();
-    expect(find.text('How to do it'), findsOneWidget);
-    expect(find.textContaining('Camera setup'), findsOneWidget);
+    expect(find.text('YOUR SESSION'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Watch a demo'),
-      300,
+      find.byTooltip('Increase Reps'),
+      200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Start workout'), findsNothing);
     expect(find.text('12'), findsOneWidget);
     await tester.tap(find.byTooltip('Increase Reps'));
     await tester.pump();
     expect(find.text('13'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('HOW TO DO IT'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Start workout'), findsNothing);
+    expect(find.text('Watch a demo'), findsOneWidget);
+    expect(find.textContaining('CAMERA SETUP'), findsOneWidget);
 
     // Switching to AMRAP shows the time cap choices.
     await tester.scrollUntilVisible(
@@ -146,14 +169,18 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Set complete!'), findsOneWidget);
+    expect(find.text('Set complete.'), findsOneWidget);
 
     await tester.tap(find.text('See results'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Squat results'), findsOneWidget);
+    expect(find.text('SQUAT'), findsOneWidget);
     expect(find.byKey(const Key('summary-value')), findsOneWidget);
-    expect(find.text('Form score per rep'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('FORM, REP BY REP'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.scrollUntilVisible(
       find.text('Create share card'),
       300,
@@ -264,7 +291,9 @@ void main() {
   testWidgets('readiness uses health data', (tester) async {
     phone(tester);
     final services = testServices(
-      profile: MemoryProfileStore(const UserProfile(healthConnected: true)),
+      profile: MemoryProfileStore(
+        const UserProfile(healthConnected: true, onboarded: true),
+      ),
       health: FakeHealthService(
         const HealthSnapshot(
           steps: 8421,
@@ -288,11 +317,12 @@ void main() {
   testWidgets('pair a heart-rate sensor from the profile tab', (tester) async {
     phone(tester);
     final hr = SimulatedHeartRateMonitor(tick: const Duration(days: 1));
-    final services = testServices(heartRate: hr);
+    final permissions = FakePermissions();
+    final services = testServices(heartRate: hr, permissions: permissions);
     await services.init();
     await tester.pumpWidget(RepUpApp(services: services));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('You'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Pair a sensor'),
@@ -301,11 +331,14 @@ void main() {
     );
     await tester.tap(find.text('Pair a sensor'));
     await tester.pumpAndSettle();
+    // Bluetooth is explained before the system asks.
+    await tester.tap(find.byKey(const Key('permission-allow')));
+    await tester.pumpAndSettle();
+    expect(permissions.requested, [AppPermission.bluetooth]);
     await tester.tap(find.text('Simulated sensor').last);
     await tester.pumpAndSettle();
     expect(hr.connection, HrConnection.connected);
-    expect(find.textContaining('Simulated sensor ·'), findsOneWidget);
-    expect(find.text('Disconnect'), findsOneWidget);
+    expect(find.textContaining('tap to disconnect'), findsOneWidget);
     await hr.disconnect();
   });
 

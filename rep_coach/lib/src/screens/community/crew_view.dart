@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,29 +9,39 @@ import '../../rust/api/exercises.dart';
 import '../../rust/api/types.dart';
 import '../../services/crew.dart';
 import '../../services/history_store.dart';
+import '../../services/nearby.dart';
+import '../../services/permissions.dart';
+import '../../ui/luxe.dart';
+import '../../ui/permission_gate.dart';
 import '../../util/exercise_ui.dart';
 
-/// The serverless community: friends, challenges, duels and a feed, all
-/// exchanged as share codes over any messaging app.
-class CrewView extends StatefulWidget {
-  const CrewView({super.key, required this.refresh});
+/// The Crew tab: sync with friends nearby over Bluetooth, then compete in
+/// challenges and duels. No accounts and no server; codes over a message are
+/// the fallback for friends who aren't in the room.
+class CrewScreen extends StatefulWidget {
+  const CrewScreen({super.key, required this.refresh});
   final Listenable refresh;
 
   @override
-  State<CrewView> createState() => _CrewViewState();
+  State<CrewScreen> createState() => _CrewScreenState();
 }
 
 enum _Board { week, allTime, streak, level }
 
-class _CrewViewState extends State<CrewView> {
+class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
   List<WorkoutRecord> _records = const [];
   ProgressReport? _report;
   _Board _board = _Board.week;
+  Timer? _autoStop;
+
+  /// Searching for friends drains battery, so it stops on its own.
+  static const nearbyWindow = Duration(minutes: 3);
 
   @override
   void initState() {
     super.initState();
     widget.refresh.addListener(_load);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
@@ -40,7 +53,14 @@ class _CrewViewState extends State<CrewView> {
   @override
   void dispose() {
     widget.refresh.removeListener(_load);
+    WidgetsBinding.instance.removeObserver(this);
+    _autoStop?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _stopNearby();
   }
 
   Future<void> _load() async {
@@ -54,6 +74,24 @@ class _CrewViewState extends State<CrewView> {
     });
   }
 
+  Future<void> _startNearby() async {
+    if (!await ensurePermission(context, AppPermission.bluetooth)) return;
+    if (!mounted) return;
+    final name = await ensureCrewName(context);
+    if (name == null || !mounted) return;
+    final nearby = Services.of(context).nearby;
+    await nearby.start();
+    _autoStop?.cancel();
+    _autoStop = Timer(nearbyWindow, _stopNearby);
+  }
+
+  void _stopNearby() {
+    _autoStop?.cancel();
+    if (!mounted) return;
+    final nearby = Services.of(context).nearby;
+    if (nearby.state != NearbyState.off) unawaited(nearby.stop());
+  }
+
   Future<void> _shareCard() async {
     final name = await ensureCrewName(context);
     if (name == null || !mounted) return;
@@ -61,11 +99,7 @@ class _CrewViewState extends State<CrewView> {
     final report = await services.progress.report();
     final code = services.crew.cardCode(name: name, report: report);
     if (!mounted) return;
-    await shareCrewCode(
-      context,
-      message: 'Join my RepUp crew 💪 Let\'s train together!',
-      code: code,
-    );
+    await shareCrewCode(context, message: 'Join my crew on RepUp.', code: code);
   }
 
   @override
@@ -73,114 +107,152 @@ class _CrewViewState extends State<CrewView> {
     final services = Services.of(context);
     final crew = services.crew;
     return ListenableBuilder(
-      listenable: crew,
+      listenable: Listenable.merge([crew, services.nearby, services.user]),
       builder: (context, _) {
         final myName = crewDisplayName(context);
         final members = crew.members;
         final challenges = crew.challenges();
         final feed = crew.feed;
-        return RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              if (members.isEmpty) const _Intro(),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const Key('crew-share-card'),
-                      onPressed: _shareCard,
-                      icon: const Icon(Icons.qr_code_2),
-                      label: const Text('Share my code'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const Key('crew-add-code'),
-                      onPressed: () => showAddCodeDialog(context),
-                      icon: const Icon(Icons.download),
-                      label: const Text('Add a code'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              _MembersRow(members: members, myName: myName),
-              const SizedBox(height: 20),
-              _Header(
-                'Challenges & duels',
-                trailing: [
-                  IconButton.filledTonal(
-                    key: const Key('crew-new-duel'),
-                    tooltip: 'Duel a friend',
-                    onPressed: () =>
-                        showCrewChallengeDialog(context, duel: true),
-                    icon: const Icon(Icons.sports_mma),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    key: const Key('crew-new-challenge'),
-                    tooltip: 'New challenge',
-                    onPressed: () => showCrewChallengeDialog(context),
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
-              if (challenges.isEmpty)
-                const _Empty(
-                  'Start a challenge ("500 squats this week") or duel a friend '
-                  'to the best single set. Send them the invite code.',
-                ),
-              for (final c in challenges)
-                _CrewChallengeCard(
-                  key: ValueKey('crew-challenge-${c.id}'),
-                  challenge: c,
-                  standings: crew.standings(
-                    c,
-                    myName: myName,
-                    myRecords: _records,
+        return SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            color: Luxe.gold,
+            onRefresh: _load,
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 40),
+              children: [
+                const PageHeader(eyebrow: 'Crew', title: 'Train together.'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+                  child: _NearbyCard(
+                    nearby: services.nearby,
+                    onStart: _startNearby,
+                    onStop: _stopNearby,
                   ),
                 ),
-              const SizedBox(height: 20),
-              _Header('Crew leaderboard'),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final (b, label) in const [
-                      (_Board.week, 'Reps · 7 days'),
-                      (_Board.allTime, 'Reps · all time'),
-                      (_Board.streak, 'Streak'),
-                      (_Board.level, 'Level'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(label),
-                          selected: _board == b,
-                          onSelected: (_) => setState(() => _board = b),
-                        ),
+                if (members.isNotEmpty) ...[
+                  const SectionTitle('Your crew'),
+                  _MembersRow(members: members),
+                ],
+                SectionTitle(
+                  'Challenges & duels',
+                  action: 'New',
+                  onAction: () => _newChallengeMenu(context),
+                ),
+                if (challenges.isEmpty)
+                  const _Empty(
+                    'Set a shared goal like 500 squats this week, or duel a friend '
+                    'to the best single set. Scores update whenever you meet.',
+                  ),
+                for (final c in challenges)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Luxe.gutter,
+                      0,
+                      Luxe.gutter,
+                      12,
+                    ),
+                    child: _ChallengeCard(
+                      key: ValueKey('crew-challenge-${c.id}'),
+                      challenge: c,
+                      standings: crew.standings(
+                        c,
+                        myName: myName,
+                        myRecords: _records,
                       ),
-                  ],
+                    ),
+                  ),
+                const SectionTitle('Leaderboard'),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+                  child: Row(
+                    children: [
+                      for (final (b, label) in const [
+                        (_Board.week, '7 days'),
+                        (_Board.allTime, 'All time'),
+                        (_Board.streak, 'Streak'),
+                        (_Board.level, 'Level'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: LuxeChoice(
+                            label: label,
+                            selected: _board == b,
+                            onTap: () => setState(() => _board = b),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              ..._leaderboard(crew, myName),
-              const SizedBox(height: 20),
-              _Header('Crew feed'),
-              if (feed.isEmpty)
-                const _Empty(
-                  'Finish a workout and tap "Share with your crew". Workouts '
-                  'your friends send you show up here.',
+                const SizedBox(height: 12),
+                ..._leaderboard(crew, myName),
+                const SectionTitle('Recent'),
+                if (feed.isEmpty)
+                  const _Empty(
+                    'Workouts from your crew appear here after you sync.',
+                  ),
+                for (final w in feed.take(30))
+                  _WorkoutRow(workout: w, isMe: w.memberId == crew.myId),
+                const SectionTitle('Friends far away'),
+                LuxeRow(
+                  key: const Key('crew-share-card'),
+                  leading: Icons.ios_share_rounded,
+                  title: 'Invite by message',
+                  subtitle: 'Send your crew card over any chat app.',
+                  showChevron: true,
+                  onTap: _shareCard,
                 ),
-              for (final w in feed)
-                _CrewWorkoutTile(workout: w, isMe: w.memberId == crew.myId),
-            ],
+                const Divider(indent: Luxe.gutter, endIndent: Luxe.gutter),
+                LuxeRow(
+                  key: const Key('crew-add-code'),
+                  leading: Icons.input_rounded,
+                  title: 'Add from a message',
+                  subtitle: 'Paste a card, workout, invite or score.',
+                  showChevron: true,
+                  onTap: () => showAddCodeDialog(context),
+                ),
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+
+  void _newChallengeMenu(BuildContext context) {
+    showLuxeSheet<void>(
+      context,
+      title: 'Start something.',
+      children: [
+        Builder(
+          builder: (sheet) => LuxeCard(
+            key: const Key('crew-new-challenge'),
+            onTap: () {
+              Navigator.pop(sheet);
+              showCrewChallengeDialog(context);
+            },
+            child: const _MenuOption(
+              title: 'Challenge',
+              body: 'A shared goal for the whole crew.',
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Builder(
+          builder: (sheet) => LuxeCard(
+            key: const Key('crew-new-duel'),
+            onTap: () {
+              Navigator.pop(sheet);
+              showCrewChallengeDialog(context, duel: true);
+            },
+            child: const _MenuOption(
+              title: 'Duel',
+              body: 'One on one. The best single set wins.',
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -207,45 +279,626 @@ class _CrewViewState extends State<CrewView> {
     );
     return [
       for (final (i, row) in rows.indexed)
-        _StandingTile(
+        _StandingRow(
           rank: i + 1,
           standing: row,
           value: _board == _Board.level
-              ? 'Lv ${row.value}'
+              ? 'Level ${row.value}'
               : '${row.value} $unit',
         ),
       if (rows.length == 1)
-        const _Empty(
-          'Add friends to see how you stack up. Their stats update every '
-          'time they send you a fresh code.',
-        ),
+        const _Empty('Sync with friends nearby to see how you compare.'),
     ];
   }
 }
 
-/// The name friends see, or a friendly default.
-String crewDisplayName(BuildContext context) {
-  final profile = Services.of(context).social.profile;
-  if (profile.name.trim().isNotEmpty) return profile.name.trim();
-  return profile.username ?? 'Me';
+class _MenuOption extends StatelessWidget {
+  const _MenuOption({required this.title, required this.body});
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Luxe.display(26)),
+            const SizedBox(height: 6),
+            Text(body, style: const TextStyle(color: Luxe.stone)),
+          ],
+        ),
+      ),
+      const Icon(Icons.arrow_forward_rounded, color: Luxe.gold),
+    ],
+  );
 }
+
+// ── Nearby ─────────────────────────────────────────────────────────────────
+
+class _NearbyCard extends StatelessWidget {
+  const _NearbyCard({
+    required this.nearby,
+    required this.onStart,
+    required this.onStop,
+  });
+  final NearbySync nearby;
+  final VoidCallback onStart;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = nearby.state;
+    final searching = state == NearbyState.searching;
+    final starting = state == NearbyState.starting;
+    final (title, body) = switch (state) {
+      NearbyState.searching when nearby.busy => (
+        'Syncing…',
+        'Exchanging crew cards, workouts and scores.',
+      ),
+      NearbyState.searching => (
+        'Looking nearby…',
+        'Keep RepUp open on both phones. Sync happens on its own when they '
+            'find each other.',
+      ),
+      NearbyState.starting => ('Starting…', 'Waking up Bluetooth.'),
+      NearbyState.bluetoothOff => ('Bluetooth is off.', nearby.error ?? ''),
+      NearbyState.unsupported || NearbyState.failed => (
+        'Nearby is unavailable.',
+        nearby.error ?? 'Something went wrong. Try again.',
+      ),
+      NearbyState.off => (
+        'Friends in the room.',
+        'Open Crew on both phones and tap search. Challenges, workouts and '
+            'standings sync directly over Bluetooth. Nothing goes online.',
+      ),
+    };
+    final friends = nearby.friends;
+    return LuxeCard(
+      key: const Key('nearby-card'),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Eyebrow('Nearby', color: Luxe.gold),
+                    const SizedBox(height: 12),
+                    Text(title, style: Luxe.display(30, height: 1.08)),
+                  ],
+                ),
+              ),
+              _Radar(active: searching || starting),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(body, style: const TextStyle(color: Luxe.stone, height: 1.45)),
+          if (friends.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Divider(),
+            for (final f in friends)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Row(
+                  children: [
+                    _Avatar(id: f.memberId, name: f.name, size: 30),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Synced with ${f.name}',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    Text(
+                      timeAgo(f.at),
+                      style: const TextStyle(color: Luxe.ash, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 20),
+          if (searching || starting)
+            OutlinedButton(
+              key: const Key('nearby-stop'),
+              onPressed: onStop,
+              child: const Text('Stop'),
+            )
+          else
+            FilledButton(
+              key: const Key('nearby-start'),
+              onPressed: onStart,
+              child: Text(
+                state == NearbyState.off ? 'Search nearby' : 'Try again',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Concentric rings that pulse while searching.
+class _Radar extends StatefulWidget {
+  const _Radar({required this.active});
+  final bool active;
+
+  @override
+  State<_Radar> createState() => _RadarState();
+}
+
+class _RadarState extends State<_Radar> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_Radar old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.active && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 64,
+    child: AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => CustomPaint(
+        painter: _RadarPainter(widget.active ? _controller.value : null),
+        child: const Center(
+          child: Icon(Icons.bluetooth_rounded, color: Luxe.gold, size: 20),
+        ),
+      ),
+    ),
+  );
+}
+
+class _RadarPainter extends CustomPainter {
+  _RadarPainter(this.t);
+  final double? t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    if (t == null) {
+      ring.color = Luxe.line;
+      canvas.drawCircle(c, r - 1, ring);
+      canvas.drawCircle(c, r * 0.62, ring);
+      return;
+    }
+    for (var i = 0; i < 3; i++) {
+      final p = (t! + i / 3) % 1;
+      ring.color = Luxe.gold.withValues(alpha: (1 - p) * 0.7);
+      canvas.drawCircle(c, math.max(4, r * p), ring);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RadarPainter old) => old.t != t;
+}
+
+// ── Pieces ─────────────────────────────────────────────────────────────────
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Luxe.gutter, 0, Luxe.gutter, 8),
+    child: Text(text, style: const TextStyle(color: Luxe.ash, height: 1.45)),
+  );
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.id, required this.name, this.size = 44});
+  final String id;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: avatarColors[id.hashCode.abs() % avatarColors.length],
+      ),
+    ),
+    child: Text(
+      name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+      style: Luxe.display(size * 0.48),
+    ),
+  );
+}
+
+class _MembersRow extends StatelessWidget {
+  const _MembersRow({required this.members});
+  final List<CrewMember> members;
+
+  @override
+  Widget build(BuildContext context) {
+    final crew = Services.of(context).crew;
+    return SizedBox(
+      height: 84,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+        children: [
+          for (final m in members)
+            Padding(
+              padding: const EdgeInsets.only(right: 18),
+              child: GestureDetector(
+                onTap: () => _showMember(context, crew, m),
+                child: SizedBox(
+                  width: 56,
+                  child: Column(
+                    children: [
+                      _Avatar(id: m.id, name: m.name, size: 52),
+                      const SizedBox(height: 8),
+                      Text(
+                        m.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: Luxe.stone),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showMember(BuildContext context, Crew crew, CrewMember m) {
+    final met = crew.lastMetNearby(m.id);
+    final known = m.updatedAt.millisecondsSinceEpoch > 0;
+    showLuxeSheet<void>(
+      context,
+      title: m.name,
+      message: [
+        if (known)
+          'Level ${m.level}${m.levelName.isEmpty ? '' : ' · ${m.levelName}'}',
+        if (met != null) 'Last synced in person ${timeAgo(met)}',
+      ].join('\n'),
+      children: [
+        if (known) ...[
+          Row(
+            children: [
+              Expanded(
+                child: StatBlock(
+                  value: '${m.totalReps}',
+                  label: 'Reps',
+                  size: 28,
+                ),
+              ),
+              Expanded(
+                child: StatBlock(
+                  value: '${m.workouts}',
+                  label: 'Workouts',
+                  size: 28,
+                ),
+              ),
+              Expanded(
+                child: StatBlock(
+                  value: '${m.streakDays}',
+                  label: 'Day streak',
+                  size: 28,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
+        Builder(
+          builder: (sheet) => OutlinedButton(
+            onPressed: () async {
+              Navigator.pop(sheet);
+              await crew.removeMember(m.id);
+            },
+            child: Text('Remove ${m.name}'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StandingRow extends StatelessWidget {
+  const _StandingRow({
+    required this.rank,
+    required this.standing,
+    required this.value,
+  });
+  final int rank;
+  final CrewStanding standing;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter, vertical: 10),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 34,
+          child: Text(
+            '$rank',
+            style: Luxe.display(22, color: rank == 1 ? Luxe.gold : Luxe.ash),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            standing.isMe ? '${standing.name} (you)' : standing.name,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: standing.isMe ? FontWeight.w600 : FontWeight.w500,
+              color: standing.isMe
+                  ? Luxe.ivory
+                  : Luxe.ivory.withValues(alpha: 0.9),
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w500,
+            color: Luxe.stone,
+            fontFeatures: Luxe.tabular,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ChallengeCard extends StatelessWidget {
+  const _ChallengeCard({
+    super.key,
+    required this.challenge,
+    required this.standings,
+  });
+  final CrewChallenge challenge;
+  final List<CrewStanding> standings;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = challenge;
+    final crew = Services.of(context).crew;
+    final now = DateTime.now();
+    final active = c.isActive(now);
+    final duel = c.kind == CrewChallengeKind.duel;
+    final me = standings.firstWhere((s) => s.isMe);
+    final leader = standings.first;
+    final tie = standings.length > 1 && standings[1].value == leader.value;
+    final status = active
+        ? '${timeLeft(c.end, now: now)} left'
+        : leader.value == 0 || tie
+        ? 'Finished · draw'
+        : leader.isMe
+        ? 'Finished · you won'
+        : 'Finished · ${leader.name} won';
+    final what = [
+      if (c.exercise != null) exerciseName(c.exercise!) else 'Any movement',
+      switch (c.metric) {
+        CrewMetric.reps => 'total reps',
+        CrewMetric.holdSeconds => 'total time',
+        CrewMetric.bestSet => 'best set wins',
+      },
+    ].join(' · ');
+    return LuxeCard(
+      padding: const EdgeInsets.fromLTRB(22, 18, 10, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Eyebrow(duel ? 'Duel · $status' : 'Challenge · $status'),
+              ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_horiz_rounded, color: Luxe.ash),
+                onSelected: (v) {
+                  if (v == 'invite') {
+                    shareCrewCode(
+                      context,
+                      message: duel
+                          ? 'Duel me on RepUp: ${c.title}'
+                          : 'Join my RepUp challenge: ${c.title}',
+                      code: crew.inviteCode(c),
+                    );
+                  } else if (v == 'remove') {
+                    crew.removeChallenge(c.id);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'invite',
+                    child: Text('Invite by message'),
+                  ),
+                  PopupMenuItem(value: 'remove', child: Text('Remove')),
+                ],
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.title, style: Luxe.display(28, height: 1.1)),
+                const SizedBox(height: 6),
+                Text(
+                  what,
+                  style: const TextStyle(color: Luxe.stone, fontSize: 13),
+                ),
+                if (!duel && c.goal > 0) ...[
+                  const SizedBox(height: 16),
+                  HairlineProgress(value: me.value / c.goal),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${formatChallengeValue(c, me.value)} of ${formatChallengeValue(c, c.goal)}'
+                    '${me.value >= c.goal ? '  ·  complete' : ''}',
+                    style: const TextStyle(fontSize: 13, color: Luxe.stone),
+                  ),
+                ],
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+          for (final (i, s) in standings.take(5).indexed)
+            Padding(
+              padding: const EdgeInsets.only(right: 12, top: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 26,
+                    child: Text(
+                      '${i + 1}',
+                      style: Luxe.display(
+                        18,
+                        color: i == 0 ? Luxe.gold : Luxe.ash,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      s.isMe ? '${s.name} (you)' : s.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                  ),
+                  Text(
+                    formatChallengeValue(c, s.value),
+                    style: const TextStyle(
+                      color: Luxe.stone,
+                      fontFeatures: Luxe.tabular,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkoutRow extends StatelessWidget {
+  const _WorkoutRow({required this.workout, required this.isMe});
+  final CrewWorkout workout;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = workout;
+    final timed = w.holdMs > 0 && w.reps == 0;
+    final big = timed ? formatClock(w.holdMs) : '${w.reps}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Luxe.gutter,
+        vertical: 12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Avatar(id: w.memberId, name: isMe ? 'You' : w.name, size: 40),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${isMe ? 'You' : w.name} · ${exerciseName(w.exercise)}',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  [
+                    if (!timed && w.quality > 0) 'Form ${w.quality.round()}',
+                    timeAgo(w.at),
+                  ].join(' · '),
+                  style: const TextStyle(color: Luxe.ash, fontSize: 12),
+                ),
+                if (w.caption.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      w.caption,
+                      style: const TextStyle(color: Luxe.stone),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Text(big, style: Luxe.display(26)),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              timed ? '' : 'reps',
+              style: const TextStyle(color: Luxe.ash, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Shared helpers (also used by the results screen) ───────────────────────
+
+/// The name friends see.
+String crewDisplayName(BuildContext context) =>
+    Services.of(context).user.profile.displayName;
 
 /// Asks for a display name the first time something is shared.
 Future<String?> ensureCrewName(BuildContext context) async {
-  final social = Services.of(context).social;
-  final current = social.profile.name.trim();
+  final user = Services.of(context).user;
+  final current = user.profile.name.trim();
   if (current.isNotEmpty) return current;
   final name = await showDialog<String>(
     context: context,
     builder: (_) => const _NameDialog(),
   );
   if (name == null || name.trim().isEmpty) return null;
-  await social.updateProfile(social.profile.copyWith(name: name.trim()));
+  await user.update(user.profile.copyWith(name: name.trim()));
   return name.trim();
 }
 
-/// Shares [code] with a short explanation through the system share sheet,
-/// falling back to the clipboard.
+/// Shares [code] with a short note through the system share sheet, falling
+/// back to the clipboard.
 Future<void> shareCrewCode(
   BuildContext context, {
   required String message,
@@ -255,18 +908,20 @@ Future<void> shareCrewCode(
   final messenger = ScaffoldMessenger.of(context);
   final text =
       '$message\n\n$code\n\n'
-      'Open RepUp → Community → Crew → "Add a code" and paste this message.';
+      'In RepUp: Crew → Add from a message, then paste this.';
   try {
     await services.shareText(text);
   } catch (_) {
     await Clipboard.setData(ClipboardData(text: text));
-    messenger.showSnackBar(
-      const SnackBar(content: Text('Code copied. Paste it into any chat.')),
-    );
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Copied. Paste it into any chat.')),
+      );
   }
 }
 
-/// Lets the user paste a message containing share codes.
+/// Lets the user paste a message that contains share codes.
 Future<void> showAddCodeDialog(BuildContext context) async {
   final text = await showDialog<String>(
     context: context,
@@ -275,27 +930,22 @@ Future<void> showAddCodeDialog(BuildContext context) async {
   if (text == null || !context.mounted) return;
   final result = await Services.of(context).crew.importText(text);
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          result.isEmpty
-              ? 'No RepUp code found. Paste the whole message your friend sent.'
-              : result.messages.join('\n'),
-        ),
-      ),
-    );
+  showLuxeToast(
+    context,
+    result.isEmpty
+        ? 'No RepUp code found. Paste the whole message.'
+        : result.messages.join('\n'),
+  );
 }
 
-/// Creates a challenge (or a duel) and offers to send the invite.
+/// Creates a challenge (or a duel) and offers to invite friends far away.
 Future<void> showCrewChallengeDialog(
   BuildContext context, {
   bool duel = false,
 }) async {
   final draft = await showDialog<_ChallengeDraft>(
     context: context,
-    builder: (_) => _CrewChallengeDialog(duel: duel),
+    builder: (_) => _ChallengeDialog(duel: duel),
   );
   if (draft == null || !context.mounted) return;
   final name = await ensureCrewName(context);
@@ -311,11 +961,15 @@ Future<void> showCrewChallengeDialog(
     creatorName: name,
   );
   if (!context.mounted) return;
+  // Friends in the room get it on the next Nearby sync; others by message.
+  await Services.of(context).nearby.refreshBundle();
+  if (!context.mounted) return;
   await shareCrewCode(
     context,
     message: duel
-        ? '⚔️ $name challenged you to a ${exerciseName(c.exercise!)} duel on RepUp! Best single set in ${draft.days} day${draft.days == 1 ? '' : 's'} wins.'
-        : '🏁 Join my RepUp challenge: ${c.title}',
+        ? '$name challenged you to a ${exerciseName(c.exercise!)} duel on RepUp. '
+              'Best single set in ${draft.days} day${draft.days == 1 ? '' : 's'} wins.'
+        : 'Join my RepUp challenge: ${c.title}',
     code: crew.inviteCode(c),
   );
 }
@@ -327,425 +981,6 @@ String formatChallengeValue(CrewChallenge c, int value) {
     CrewMetric.holdSeconds => formatClock(value * 1000),
     CrewMetric.bestSet => timed ? formatClock(value * 1000) : '$value reps',
   };
-}
-
-Color _memberColor(String id) =>
-    avatarColors[id.hashCode.abs() % avatarColors.length];
-
-class _Intro extends StatelessWidget {
-  const _Intro();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF14463F), Color(0xFF161C22)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Train with your crew',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-          ),
-          SizedBox(height: 6),
-          Text(
-            'No account, no server, works offline. Swap codes over WhatsApp, '
-            'SMS or any chat app:',
-            style: TextStyle(color: Colors.white70),
-          ),
-          SizedBox(height: 10),
-          Text('1.  Share your code with friends'),
-          Text('2.  Add the codes they send back'),
-          Text('3.  Compete in challenges, duels and the leaderboard'),
-        ],
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text, {this.trailing = const []});
-  final String text;
-  final List<Widget> trailing;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        ...trailing,
-      ],
-    ),
-  );
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Text(text, style: const TextStyle(color: Colors.white54)),
-  );
-}
-
-class _MembersRow extends StatelessWidget {
-  const _MembersRow({required this.members, required this.myName});
-  final List<CrewMember> members;
-  final String myName;
-
-  @override
-  Widget build(BuildContext context) {
-    final crew = Services.of(context).crew;
-    Widget person(String id, String name, {CrewMember? member}) => Padding(
-      padding: const EdgeInsets.only(right: 14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(32),
-        onTap: member == null ? null : () => _showMember(context, member),
-        child: SizedBox(
-          width: 60,
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: _memberColor(id),
-                child: Text(
-                  name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 20,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return SizedBox(
-      height: 76,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          person(crew.myId, 'You'),
-          for (final m in members) person(m.id, m.name, member: m),
-        ],
-      ),
-    );
-  }
-
-  void _showMember(BuildContext context, CrewMember m) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                m.name,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                m.updatedAt.millisecondsSinceEpoch == 0
-                    ? 'Ask ${m.name} for their code to see their stats.'
-                    : 'Level ${m.level}${m.levelName.isEmpty ? '' : ' · ${m.levelName}'} · '
-                          '${m.totalReps} reps · ${m.workouts} workouts · '
-                          '🔥 ${m.streakDays} days\n'
-                          'Updated ${timeAgo(m.updatedAt)}',
-                style: const TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(sheetContext);
-                  await Services.of(context).crew.removeMember(m.id);
-                },
-                icon: const Icon(Icons.person_remove_outlined),
-                label: Text('Remove ${m.name} from crew'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StandingTile extends StatelessWidget {
-  const _StandingTile({
-    required this.rank,
-    required this.standing,
-    required this.value,
-  });
-  final int rank;
-  final CrewStanding standing;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    const medals = ['🥇', '🥈', '🥉'];
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: standing.isMe
-            ? const Color(0x2200C2A8)
-            : const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 34,
-            child: Text(
-              rank <= 3 ? medals[rank - 1] : '#$rank',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              standing.isMe ? '${standing.name} (you)' : standing.name,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
-      ),
-    );
-  }
-}
-
-class _CrewChallengeCard extends StatelessWidget {
-  const _CrewChallengeCard({
-    super.key,
-    required this.challenge,
-    required this.standings,
-  });
-  final CrewChallenge challenge;
-  final List<CrewStanding> standings;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = challenge;
-    final crew = Services.of(context).crew;
-    final now = DateTime.now();
-    final active = c.isActive(now);
-    final duel = c.kind == CrewChallengeKind.duel;
-    final color = c.exercise == null
-        ? const Color(0xFF00C2A8)
-        : exerciseColor(c.exercise!);
-    final me = standings.firstWhere((s) => s.isMe);
-    final leader = standings.first;
-    final tie = standings.length > 1 && standings[1].value == leader.value;
-    final String status;
-    if (active) {
-      status = '${timeLeft(c.end, now: now)} left';
-    } else if (leader.value == 0 || tie) {
-      status = 'Finished · draw';
-    } else {
-      status = leader.isMe
-          ? 'Finished · you won 🏆'
-          : 'Finished · ${leader.name} won';
-    }
-    final what = [
-      if (c.exercise != null) exerciseName(c.exercise!) else 'Any exercise',
-      switch (c.metric) {
-        CrewMetric.reps => 'total reps',
-        CrewMetric.holdSeconds => 'total time',
-        CrewMetric.bestSet => 'best set wins',
-      },
-      if (!duel && c.goal > 0) 'goal ${formatChallengeValue(c, c.goal)}',
-    ].join(' · ');
-
-    return Card(
-      color: const Color(0xFF161C22),
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(duel ? Icons.sports_mma : Icons.flag, color: color),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    c.title,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (_) => crew.removeChallenge(c.id),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'remove', child: Text('Remove')),
-                  ],
-                ),
-              ],
-            ),
-            Text(what, style: const TextStyle(color: Colors.white70)),
-            Text(
-              status,
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
-            ),
-            if (!duel && c.goal > 0) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: (me.value / c.goal).clamp(0.0, 1.0),
-                  minHeight: 10,
-                  color: color,
-                  backgroundColor: Colors.white10,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${formatChallengeValue(c, me.value)} of ${formatChallengeValue(c, c.goal)}'
-                '${me.value >= c.goal ? ' · Complete! 🎉' : ''}',
-              ),
-            ],
-            const SizedBox(height: 10),
-            for (final (i, s) in standings.take(5).indexed)
-              _StandingTile(
-                rank: i + 1,
-                standing: s,
-                value: formatChallengeValue(c, s.value),
-              ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: () => shareCrewCode(
-                      context,
-                      message: duel
-                          ? '⚔️ Duel me on RepUp: ${c.title}'
-                          : '🏁 Join my RepUp challenge: ${c.title}',
-                      code: crew.inviteCode(c),
-                    ),
-                    icon: const Icon(Icons.person_add_alt),
-                    label: const Text('Invite'),
-                  ),
-                ),
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final name = await ensureCrewName(context);
-                      if (name == null || !context.mounted) return;
-                      await shareCrewCode(
-                        context,
-                        message:
-                            '📊 My score in "${c.title}": ${formatChallengeValue(c, me.value)}',
-                        code: crew.resultCode(c, name: name, value: me.value),
-                      );
-                    },
-                    icon: const Icon(Icons.send),
-                    label: const Text('Send my score'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CrewWorkoutTile extends StatelessWidget {
-  const _CrewWorkoutTile({required this.workout, required this.isMe});
-  final CrewWorkout workout;
-  final bool isMe;
-
-  @override
-  Widget build(BuildContext context) {
-    final w = workout;
-    final timed = w.holdMs > 0 && w.reps == 0;
-    final big = timed ? formatClock(w.holdMs) : '${w.reps} reps';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: exerciseColor(w.exercise).withValues(alpha: 0.2),
-            child: Icon(
-              exerciseIcon(w.exercise),
-              color: exerciseColor(w.exercise),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${isMe ? 'You' : w.name} · $big ${exerciseName(w.exercise)}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  [
-                    if (!timed && w.quality > 0) 'form ${w.quality.round()}%',
-                    if (w.calories > 0) '${w.calories.round()} kcal',
-                    timeAgo(w.at),
-                  ].join(' · '),
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                if (w.caption.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(w.caption),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _NameDialog extends StatefulWidget {
@@ -778,10 +1013,9 @@ class _NameDialogState extends State<_NameDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
       ),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
+      TextButton(
         onPressed: () => Navigator.pop(context, _name.text),
         child: const Text('Save'),
       ),
@@ -823,16 +1057,14 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add a code'),
+    title: const Text('Add from a message'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text(
-          'Paste the message a friend sent you. It can be a crew card, a '
-          'workout, a challenge invite or a score.',
-          style: TextStyle(color: Colors.white70),
+          'Paste the message a friend sent: a crew card, workout, invite or score.',
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         TextField(
           key: const Key('crew-code-field'),
           controller: _text,
@@ -840,10 +1072,9 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
           maxLines: 6,
           decoration: InputDecoration(
             hintText: 'REPUP1.…',
-            border: const OutlineInputBorder(),
             suffixIcon: IconButton(
               tooltip: 'Paste',
-              icon: const Icon(Icons.content_paste),
+              icon: const Icon(Icons.content_paste_rounded, color: Luxe.stone),
               onPressed: _paste,
             ),
           ),
@@ -853,11 +1084,10 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
       ),
-      FilledButton(
+      TextButton(
         key: const Key('crew-code-add'),
-        style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
         onPressed: () => Navigator.pop(context, _text.text),
         child: const Text('Add'),
       ),
@@ -880,15 +1110,15 @@ class _ChallengeDraft {
   final int days;
 }
 
-class _CrewChallengeDialog extends StatefulWidget {
-  const _CrewChallengeDialog({required this.duel});
+class _ChallengeDialog extends StatefulWidget {
+  const _ChallengeDialog({required this.duel});
   final bool duel;
 
   @override
-  State<_CrewChallengeDialog> createState() => _CrewChallengeDialogState();
+  State<_ChallengeDialog> createState() => _ChallengeDialogState();
 }
 
-class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
+class _ChallengeDialogState extends State<_ChallengeDialog> {
   final _exercises = listExercises();
   ExerciseKind? _exercise = ExerciseKind.squat;
   final _goal = TextEditingController(text: '300');
@@ -940,7 +1170,7 @@ class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
   Widget build(BuildContext context) {
     final dayOptions = widget.duel ? const [1, 3, 7] : const [1, 3, 7, 14, 30];
     return AlertDialog(
-      title: Text(widget.duel ? 'Duel a friend' : 'New crew challenge'),
+      title: Text(widget.duel ? 'Duel' : 'Challenge'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -948,21 +1178,19 @@ class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
           children: [
             if (widget.duel)
               const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Best single set wins. You\'ll send the invite next.',
-                  style: TextStyle(color: Colors.white70),
-                ),
+                padding: EdgeInsets.only(bottom: 16),
+                child: Text('The best single set wins.'),
               ),
             DropdownButtonFormField<ExerciseKind?>(
               initialValue: _exercise,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Exercise'),
+              dropdownColor: Luxe.raised,
+              decoration: const InputDecoration(labelText: 'Movement'),
               items: [
                 if (!widget.duel)
                   const DropdownMenuItem(
                     value: null,
-                    child: Text('Any exercise (all reps)'),
+                    child: Text('Any movement'),
                   ),
                 for (final e in _exercises)
                   DropdownMenuItem(value: e.kind, child: Text(e.name)),
@@ -975,7 +1203,7 @@ class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
               }),
             ),
             if (!widget.duel) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('crew-goal'),
                 controller: _goal,
@@ -986,23 +1214,23 @@ class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             TextField(
               controller: _title,
               maxLength: 60,
               decoration: const InputDecoration(labelText: 'Name (optional)'),
             ),
-            const Text('Length'),
-            const SizedBox(height: 6),
+            const Eyebrow('Length'),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final d in dayOptions)
-                  ChoiceChip(
-                    label: Text(d == 1 ? '1 day' : '$d days'),
+                  LuxeChoice(
+                    label: d == 1 ? '1 day' : '$d days',
                     selected: _days == d,
-                    onSelected: (_) => setState(() => _days = d),
+                    onTap: () => setState(() => _days = d),
                   ),
               ],
             ),
@@ -1012,13 +1240,12 @@ class _CrewChallengeDialogState extends State<_CrewChallengeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
         ),
-        FilledButton(
+        TextButton(
           key: const Key('crew-challenge-create'),
-          style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
           onPressed: _submit,
-          child: Text(widget.duel ? 'Create & invite' : 'Create'),
+          child: const Text('Create'),
         ),
       ],
     );

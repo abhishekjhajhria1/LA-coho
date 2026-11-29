@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../pose/pose_source.dart';
 import '../rust/api/types.dart';
+import '../ui/luxe.dart';
 
 // BlazePose landmark indices.
 const _lShoulder = 11, _rShoulder = 12, _lElbow = 13, _rElbow = 14;
@@ -73,7 +74,7 @@ class SkeletonPainter extends CustomPainter {
     final bad = <int>{for (final i in issues) ...jointsForIssue(i)};
     final scale = (size.shortestSide / 400).clamp(0.6, 2.5);
     final bone = Paint()
-      ..strokeWidth = 5 * scale
+      ..strokeWidth = 2.5 * scale
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
 
@@ -83,26 +84,26 @@ class SkeletonPainter extends CustomPainter {
         final pb = point(b);
         if (pa == null || pb == null) continue;
         final isBad = bad.contains(a) || bad.contains(b);
-        bone.color = isBad ? Colors.redAccent : color;
+        bone.color = isBad ? Luxe.ember : color;
         canvas.drawLine(pa, pb, bone);
       }
     }
 
-    drawBones(_centerBones, Colors.white70);
+    drawBones(_centerBones, Luxe.stone);
     drawBones(_leftBones, accent);
     drawBones(_rightBones, Color.lerp(accent, Colors.white, 0.45)!);
 
     final joint = Paint()..style = PaintingStyle.fill;
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2 * scale
+      ..strokeWidth = 1.2 * scale
       ..color = Colors.black54;
     for (final i in _jointIndices) {
       final p = point(i);
       if (p == null) continue;
       final isBad = bad.contains(i);
-      joint.color = isBad ? Colors.redAccent : Colors.white;
-      final r = (isBad ? 9.0 : 6.0) * scale;
+      joint.color = isBad ? Luxe.ember : Luxe.ivory;
+      final r = (isBad ? 7.0 : 4.0) * scale;
       canvas.drawCircle(p, r, joint);
       canvas.drawCircle(p, r, ring);
     }
@@ -110,7 +111,14 @@ class SkeletonPainter extends CustomPainter {
     // Head marker.
     final nose = point(0);
     if (nose != null) {
-      canvas.drawCircle(nose, 8 * scale, Paint()..color = Colors.white70);
+      canvas.drawCircle(
+        nose,
+        8 * scale,
+        Paint()
+          ..color = Luxe.ivory.withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 * scale,
+      );
     }
   }
 

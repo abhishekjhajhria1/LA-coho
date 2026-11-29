@@ -6,10 +6,13 @@ import '../app.dart';
 import '../rust/api/exercises.dart';
 import '../rust/api/types.dart';
 import '../services/workout_saver.dart';
+import '../services/permissions.dart';
+import '../ui/permission_gate.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
 import '../workout/workout_plan.dart';
 import 'workout_screen.dart';
+import '../ui/luxe.dart';
 
 class ProgramStep {
   const ProgramStep(this.exercise, this.plan, {this.restAfter = 30});
@@ -147,7 +150,10 @@ class ProgramScreen extends StatelessWidget {
   final Program program;
 
   Future<void> _run(BuildContext context, {required bool demo}) async {
+    if (!demo && !await ensurePermission(context, AppPermission.camera)) return;
+    if (!context.mounted) return;
     final navigator = Navigator.of(context);
+    final voice = Services.of(context).user.profile.voiceCoach;
     final results = <WorkoutResult>[];
     for (final (i, step) in program.steps.indexed) {
       final info = exerciseInfo(kind: step.exercise);
@@ -157,7 +163,7 @@ class ProgramScreen extends StatelessWidget {
             info: info,
             plan: step.plan,
             demo: demo,
-            voiceEnabled: true,
+            voiceEnabled: voice,
             returnResult: true,
             programLabel: '${program.name} · ${i + 1}/${program.steps.length}',
           ),
@@ -192,44 +198,69 @@ class ProgramScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cameraAvailable = Services.of(context).cameraAvailable;
     return Scaffold(
-      appBar: AppBar(title: Text('${program.emoji} ${program.name}')),
+      appBar: AppBar(title: const Text('PROGRAM')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.only(bottom: 40),
         children: [
-          Text(
-            program.description,
-            style: Theme.of(context).textTheme.titleMedium,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Luxe.gutter, 8, Luxe.gutter, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Eyebrow(
+                  '${program.steps.length} movements · ${program.estimatedMinutes} min',
+                  color: Luxe.gold,
+                ),
+                const SizedBox(height: 14),
+                Text(program.name, style: Luxe.display(48, height: 1.0)),
+                const SizedBox(height: 14),
+                Text(
+                  program.description,
+                  style: const TextStyle(
+                    color: Luxe.stone,
+                    fontSize: 16,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${program.steps.length} exercises · about ${program.estimatedMinutes} minutes',
-            style: const TextStyle(color: Colors.white60),
-          ),
-          const SizedBox(height: 16),
+          const SectionTitle('Sequence'),
           for (final (i, step) in program.steps.indexed) ...[
             _StepTile(index: i, step: step),
             if (step.restAfter > 0 && i < program.steps.length - 1)
               Padding(
-                padding: const EdgeInsets.only(left: 28, top: 2, bottom: 2),
+                padding: const EdgeInsets.fromLTRB(
+                  Luxe.gutter + 46,
+                  0,
+                  Luxe.gutter,
+                  6,
+                ),
                 child: Text(
-                  'Rest ${step.restAfter}s',
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  'Rest ${step.restAfter} s',
+                  style: const TextStyle(color: Luxe.ash, fontSize: 12),
                 ),
               ),
           ],
-          const SizedBox(height: 20),
-          if (cameraAvailable)
-            FilledButton.icon(
-              onPressed: () => _run(context, demo: false),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Start program'),
-              style: FilledButton.styleFrom(backgroundColor: program.color),
+          const SizedBox(height: 28),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (cameraAvailable) ...[
+                  FilledButton(
+                    onPressed: () => _run(context, demo: false),
+                    child: const Text('Start program'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                OutlinedButton(
+                  onPressed: () => _run(context, demo: true),
+                  child: const Text('Watch a demo'),
+                ),
+              ],
             ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => _run(context, demo: true),
-            icon: const Icon(Icons.smart_toy_outlined),
-            label: const Text('Watch a demo'),
           ),
         ],
       ),
@@ -245,15 +276,42 @@ class _StepTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = exerciseInfo(kind: step.exercise);
-    final color = exerciseColor(step.exercise);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: color.withValues(alpha: 0.2),
-        child: Icon(exerciseIcon(step.exercise), color: color),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Luxe.gutter,
+        vertical: 10,
       ),
-      title: Text('${index + 1}. ${info.name}'),
-      subtitle: Text(step.plan.describe(info)),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 46,
+            child: Text(
+              '${index + 1}'.padLeft(2, '0'),
+              style: Luxe.display(22, color: Luxe.gold),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${index + 1}. ${info.name}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  step.plan.describe(info),
+                  style: const TextStyle(color: Luxe.stone, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          Icon(exerciseIcon(step.exercise), color: Luxe.ash, size: 20),
+        ],
+      ),
     );
   }
 }
@@ -293,44 +351,35 @@ class _RestScreenState extends State<RestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final color = exerciseColor(widget.next.kind);
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(Luxe.gutter),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              const Text(
-                'REST',
-                style: TextStyle(letterSpacing: 4, color: Colors.white60),
-              ),
-              Text(
-                formatClock(_left * 1000),
-                style: const TextStyle(
-                  fontSize: 96,
-                  fontWeight: FontWeight.w900,
+              const Center(child: Eyebrow('REST', color: Luxe.gold)),
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  formatClock(_left * 1000),
+                  style: Luxe.display(120).copyWith(fontFeatures: Luxe.tabular),
                 ),
               ),
-              const SizedBox(height: 24),
-              Text('Next up', style: TextStyle(color: color)),
-              Text(
-                widget.next.name,
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 40),
+              const Center(child: Eyebrow('Next')),
+              const SizedBox(height: 10),
+              Center(child: Text(widget.next.name, style: Luxe.display(34))),
+              const SizedBox(height: 12),
               Text(
                 widget.next.cameraTip,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white60),
+                style: const TextStyle(color: Luxe.stone, height: 1.45),
               ),
               const Spacer(),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                style: FilledButton.styleFrom(backgroundColor: color),
                 child: const Text('Skip rest'),
               ),
               const SizedBox(height: 12),
@@ -395,63 +444,86 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
     final complete = results.length == widget.program.steps.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.program.name),
+        title: Text(widget.program.name.toUpperCase()),
         automaticallyImplyLeading: false,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.only(bottom: 40),
         children: [
-          Text(
-            complete
-                ? 'Program complete! ${widget.program.emoji}'
-                : 'Nice effort!',
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Luxe.gutter, 16, Luxe.gutter, 0),
+            child: Text(
+              complete ? 'Program\ncomplete.' : 'Well done.',
+              style: Luxe.display(52, height: 1.0),
+            ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _Stat('$reps', 'reps'),
-              if (holdMs > 0) _Stat(formatClock(holdMs), 'holds'),
-              _Stat(kcal.round().toString(), 'kcal'),
-              _Stat(formatClock(ms), 'time'),
-              if (_xp > 0) _Stat('+$_xp', 'XP'),
-            ],
+          const SizedBox(height: 28),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: Wrap(
+              runSpacing: 22,
+              children: [
+                _Stat('$reps', 'Reps'),
+                if (holdMs > 0) _Stat(formatClock(holdMs), 'Holds'),
+                _Stat(kcal.round().toString(), 'Calories'),
+                _Stat(formatClock(ms), 'Time'),
+                if (_xp > 0) _Stat('+$_xp', 'XP'),
+              ],
+            ),
           ),
           if (_badges.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(
-              'New badges: ${_badges.map((b) => b.name).join(', ')}',
-              style: const TextStyle(
-                color: Color(0xFFFFC53D),
-                fontWeight: FontWeight.w700,
+            const SectionTitle('New badges'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: Text(
+                _badges.map((b) => b.name).join('  ·  '),
+                style: const TextStyle(color: Luxe.gold),
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SectionTitle('Movements'),
           for (final r in results)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                exerciseIcon(r.info.kind),
-                color: exerciseColor(r.info.kind),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Luxe.gutter,
+                vertical: 10,
               ),
-              title: Text(r.info.name),
-              subtitle: Text(r.plan.describe(r.info)),
-              trailing: Text(
-                r.info.isTimed ? formatClock(r.holdMs) : '${r.reps} reps',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          r.info.name,
+                          style: const TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          r.plan.describe(r.info),
+                          style: const TextStyle(
+                            color: Luxe.stone,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    r.info.isTimed ? formatClock(r.holdMs) : '${r.reps}',
+                    style: Luxe.display(26),
+                  ),
+                ],
               ),
             ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
-            style: FilledButton.styleFrom(
-              backgroundColor: widget.program.color,
+          const SizedBox(height: 28),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: FilledButton(
+              onPressed: () =>
+                  Navigator.of(context).popUntil((route) => route.isFirst),
+              child: const Text('Done'),
             ),
-            child: const Text('Done'),
           ),
         ],
       ),
@@ -465,25 +537,8 @@ class _Stat extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 100,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFF161C22),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white60, fontSize: 12),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => FractionallySizedBox(
+    widthFactor: 0.5,
+    child: StatBlock(value: value, label: label, size: 32),
   );
 }

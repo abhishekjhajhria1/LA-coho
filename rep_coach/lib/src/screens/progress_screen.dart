@@ -5,6 +5,7 @@ import '../rust/api/types.dart';
 import '../util/exercise_ui.dart';
 import 'history_screen.dart';
 import 'summary_screen.dart' show recordLabel;
+import '../ui/luxe.dart';
 
 /// Levels, streaks, badges, personal records and history.
 class ProgressScreen extends StatefulWidget {
@@ -46,85 +47,106 @@ class _ProgressScreenState extends State<ProgressScreen> {
   Widget build(BuildContext context) {
     final r = _report;
     return SafeArea(
+      bottom: false,
       child: r == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: CircularProgressIndicator(strokeWidth: 1.5))
           : RefreshIndicator(
+              color: Luxe.gold,
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.only(bottom: 48),
                 children: [
-                  const Text(
-                    'Progress',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+                  const PageHeader(eyebrow: 'Progress', title: 'Your record.'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Luxe.gutter,
+                    ),
+                    child: _LevelCard(report: r),
                   ),
-                  const SizedBox(height: 12),
-                  _LevelCard(report: r),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _StatBox('🔥', '${r.currentStreakDays}', 'day streak'),
-                      const SizedBox(width: 10),
-                      _StatBox(
-                        '🏅',
-                        '${r.badges.where((b) => b.unlocked).length}/${r.badges.length}',
-                        'badges',
-                      ),
-                      const SizedBox(width: 10),
-                      _StatBox('💪', '${r.totalReps}', 'total reps'),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _StatBox('🏋️', '${r.totalWorkouts}', 'workouts'),
-                      const SizedBox(width: 10),
-                      _StatBox('⏱️', formatClock(r.totalHoldMs), 'holding'),
-                      const SizedBox(width: 10),
-                      _StatBox(
-                        '🔥',
-                        r.totalCalories.round().toString(),
-                        'kcal',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  const _Heading('This week'),
-                  _WeekChart(values: r.last7DaysReps),
-                  const SizedBox(height: 20),
-                  const _Heading('Badges'),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 120,
-                          mainAxisExtent: 128,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
+                  const SizedBox(height: 28),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Luxe.gutter,
+                    ),
+                    child: Wrap(
+                      runSpacing: 24,
+                      children: [
+                        _StatBox('${r.currentStreakDays}', 'Day streak'),
+                        _StatBox('${r.totalReps}', 'Total reps'),
+                        _StatBox('${r.totalWorkouts}', 'Workouts'),
+                        _StatBox(
+                          '${r.badges.where((b) => b.unlocked).length}/${r.badges.length}',
+                          'Badges',
                         ),
-                    itemCount: r.badges.length,
-                    itemBuilder: (context, i) => _BadgeTile(badge: r.badges[i]),
+                        _StatBox(formatClock(r.totalHoldMs), 'Time holding'),
+                        _StatBox(
+                          r.totalCalories.round().toString(),
+                          'Calories',
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  const _Heading('Personal records'),
+                  const SectionTitle('This week'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Luxe.gutter,
+                    ),
+                    child: _WeekChart(values: r.last7DaysReps),
+                  ),
+                  const SectionTitle('Personal records'),
                   if (r.records.isEmpty)
-                    const Text(
-                      'Finish a workout to set your first records.',
-                      style: TextStyle(color: Colors.white60),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: Luxe.gutter),
+                      child: Text(
+                        'Finish a workout to set your first records.',
+                        style: TextStyle(color: Luxe.ash),
+                      ),
                     )
                   else
                     for (final rec in r.records)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          exerciseIcon(rec.exercise),
-                          color: exerciseColor(rec.exercise),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Luxe.gutter,
+                          vertical: 10,
                         ),
-                        title: Text(recordLabel(rec)),
+                        child: Row(
+                          children: [
+                            Icon(
+                              exerciseIcon(rec.exercise),
+                              color: Luxe.ash,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(child: Text(recordLabel(rec))),
+                          ],
+                        ),
                       ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () async {
+                  const SectionTitle('Badges'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Luxe.gutter,
+                    ),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 116,
+                            mainAxisExtent: 124,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                          ),
+                      itemCount: r.badges.length,
+                      itemBuilder: (context, i) =>
+                          _BadgeTile(badge: r.badges[i]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  LuxeRow(
+                    leading: Icons.history_rounded,
+                    title: 'Workout history',
+                    showChevron: true,
+                    onTap: () async {
                       await Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const HistoryScreen(),
@@ -132,29 +154,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       );
                       _load();
                     },
-                    icon: const Icon(Icons.history),
-                    label: const Text('Workout history'),
                   ),
                 ],
               ),
             ),
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(fontWeight: FontWeight.w700),
-    ),
-  );
 }
 
 class _LevelCard extends StatelessWidget {
@@ -165,59 +170,42 @@ class _LevelCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = report;
     final frac = r.xpForNextLevel == 0 ? 0.0 : r.xpIntoLevel / r.xpForNextLevel;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF5B2EE5), Color(0xFF00C2A8)],
-        ),
-      ),
-      child: Row(
+    return LuxeCard(
+      borderColor: Luxe.goldDim,
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 32,
-            backgroundColor: Colors.black26,
-            child: Text(
-              '${r.level}',
-              key: const Key('level'),
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${r.level}',
+                key: const Key('level'),
+                style: Luxe.display(64, color: Luxe.gold),
               ),
-            ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Eyebrow('Level'),
+                      const SizedBox(height: 6),
+                      Text(r.levelName, style: Luxe.display(28)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  r.levelName,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: frac.clamp(0.0, 1.0),
-                    minHeight: 10,
-                    color: Colors.white,
-                    backgroundColor: Colors.white24,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${r.xpIntoLevel} / ${r.xpForNextLevel} XP to level ${r.level + 1}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-            ),
+          const SizedBox(height: 18),
+          HairlineProgress(value: frac),
+          const SizedBox(height: 10),
+          Text(
+            '${r.xpIntoLevel} of ${r.xpForNextLevel} XP to level ${r.level + 1}',
+            style: const TextStyle(color: Luxe.stone, fontSize: 13),
           ),
         ],
       ),
@@ -226,37 +214,14 @@ class _LevelCard extends StatelessWidget {
 }
 
 class _StatBox extends StatelessWidget {
-  const _StatBox(this.emoji, this.value, this.label);
-  final String emoji;
+  const _StatBox(this.value, this.label);
   final String value;
   final String label;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(emoji),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white60, fontSize: 12),
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => FractionallySizedBox(
+    widthFactor: 1 / 3,
+    child: StatBlock(value: value, label: label, size: 30),
   );
 }
 
@@ -283,28 +248,32 @@ class _WeekChart extends StatelessWidget {
                     Text(
                       '$v',
                       style: const TextStyle(
-                        fontSize: 10,
-                        color: Colors.white70,
+                        fontSize: 11,
+                        color: Luxe.stone,
+                        fontFeatures: Luxe.tabular,
                       ),
                     ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 6),
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    height: 6 + 90 * v / maxV,
+                    margin: const EdgeInsets.symmetric(horizontal: 17),
+                    height: 3 + 92 * v / maxV,
                     decoration: BoxDecoration(
                       color: i == values.length - 1
-                          ? const Color(0xFF00C2A8)
-                          : const Color(0x6600C2A8),
-                      borderRadius: BorderRadius.circular(6),
+                          ? Luxe.gold
+                          : Luxe.lineStrong,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 10),
                   Text(
                     names[today
                             .subtract(Duration(days: values.length - 1 - i))
                             .weekday -
                         1],
-                    style: const TextStyle(fontSize: 11, color: Colors.white54),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: i == values.length - 1 ? Luxe.ivory : Luxe.ash,
+                    ),
                   ),
                 ],
               ),
@@ -326,48 +295,40 @@ class _BadgeTile extends StatelessWidget {
     return Tooltip(
       message:
           '${badge.description}${on ? '' : ' (${(badge.progress * 100).round()}%)'}',
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: on ? color.withValues(alpha: 0.15) : const Color(0xFF161C22),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: on ? color : Colors.white10),
-        ),
-        child: Column(
-          children: [
-            SizedBox.square(
-              dimension: 52,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CircularProgressIndicator(
-                    value: badge.progress,
-                    strokeWidth: 4,
-                    color: on ? color : Colors.white38,
-                    backgroundColor: Colors.white10,
-                  ),
-                  Icon(
-                    Icons.military_tech,
-                    color: on ? color : Colors.white24,
-                    size: 30,
-                  ),
-                ],
-              ),
+      child: Column(
+        children: [
+          SizedBox.square(
+            dimension: 64,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CircularProgressIndicator(
+                  value: badge.progress,
+                  strokeWidth: 1.5,
+                  color: on ? color : Luxe.ash,
+                  backgroundColor: Luxe.line,
+                ),
+                Icon(
+                  Icons.workspace_premium_outlined,
+                  color: on ? color : Luxe.lineStrong,
+                  size: 26,
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              badge.name,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: on ? Colors.white : Colors.white54,
-              ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            badge.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: on ? Luxe.ivory : Luxe.ash,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

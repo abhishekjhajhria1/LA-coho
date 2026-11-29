@@ -4,16 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../rust/api/types.dart';
-import '../services/social_api.dart';
 import '../services/workout_saver.dart';
+import '../ui/luxe.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
 import 'community/crew_view.dart';
 import 'share_card_screen.dart';
 import 'workout_screen.dart';
 
-/// End-of-workout report: rewards, stats, heart rate, per-rep form scores,
-/// coaching tips, share card and posting to the community.
+/// End-of-workout report: the result, rewards, detail, coaching and sharing.
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({
     super.key,
@@ -33,7 +32,6 @@ class SummaryScreen extends StatefulWidget {
 class _SummaryScreenState extends State<SummaryScreen> {
   bool _saved = false;
   WorkoutRewards? _rewards;
-  bool _posted = false;
   bool _sharedWithCrew = false;
 
   @override
@@ -41,9 +39,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
     super.didChangeDependencies();
     if (_saved) return;
     _saved = true;
-    saveWorkout(Services.of(context), widget.result, demo: widget.demo).then((
-      r,
-    ) {
+    final services = Services.of(context);
+    saveWorkout(services, widget.result, demo: widget.demo).then((r) {
+      // Friends nearby get the new workout on the next sync.
+      unawaited(services.nearby.refreshBundle().catchError((Object _) {}));
       if (mounted) setState(() => _rewards = r);
     });
   }
@@ -70,56 +69,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
   }
 
-  Future<void> _post() async {
-    final social = Services.of(context).social;
-    final api = social.api;
-    if (api == null || !social.signedIn) return;
-    final caption = await showDialog<String>(
-      context: context,
-      builder: (context) => _CaptionDialog(hint: 'How did it feel?'),
-    );
-    if (caption == null || !mounted) return;
-    final r = widget.result;
-    final rewards = _rewards;
-    final draft = ActivityDraft(
-      exercise: r.info.kind,
-      title: '${r.info.name} · ${r.plan.describe(r.info)}',
-      caption: caption,
-      reps: r.reps,
-      holdMs: r.holdMs,
-      durationMs: r.durationMs,
-      averageQuality: r.summary.averageQuality,
-      calories: r.calories,
-      averageBpm: r.heartRate?.averageBpm,
-      maxBpm: r.heartRate?.maxBpm,
-      badges: rewards?.newBadges.map((b) => b.name).toList() ?? const [],
-      records: rewards?.newRecords.map(recordLabel).toList() ?? const [],
-      repQualities: r.summary.repQualities.toList(),
-    );
-    final crew = Services.of(context).crew;
-    String message;
-    try {
-      await api.post(draft);
-      message = 'Posted to your community feed 🎉';
-    } on ApiException catch (e) {
-      if (e.status != 0) {
-        if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(e.message)));
-        }
-        return;
-      }
-      // No connection: keep it and post it automatically later.
-      await crew.queuePost(draft);
-      message = "You're offline. Saved, and it'll post automatically when you're back online.";
-    }
-    if (!mounted) return;
-    setState(() => _posted = true);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  /// Sends the workout as a code friends can add to their crew feed.
+  /// Sends the workout as a message code friends far away can add.
   Future<void> _shareWithCrew() async {
     final name = await ensureCrewName(context);
     if (name == null || !mounted) return;
@@ -129,10 +79,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
     if (!mounted) return;
     final what = r.info.isTimed
         ? '${formatClock(r.holdMs)} ${r.info.name}'
-        : '${r.reps} ${r.info.name}${r.summary.averageQuality > 0 ? ' (form ${r.summary.averageQuality.round()}%)' : ''}';
+        : '${r.reps} ${r.info.name}${r.summary.averageQuality > 0 ? ' (form ${r.summary.averageQuality.round()})' : ''}';
     await shareCrewCode(
       context,
-      message: '💪 I just did $what on RepUp!',
+      message: 'I just did $what on RepUp.',
       code: code,
     );
     if (mounted) setState(() => _sharedWithCrew = true);
@@ -143,200 +93,262 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final r = widget.result;
     final s = r.summary;
     final info = r.info;
-    final color = exerciseColor(info.kind);
     final timed = info.isTimed;
-    final theme = Theme.of(context);
     final hasReps = s.reps > 0;
     final rewards = _rewards;
     final hr = r.heartRate;
-    final signedIn = Services.of(context).social.signedIn;
+    final q = timed || !hasReps ? null : s.averageQuality;
+
+    final stats = <(String, String)>[
+      if (timed)
+        ('Best hold', formatClock(s.bestHoldMs))
+      else ...[
+        ('Full range', '${s.fullRangeReps}'),
+        ('Partials', '${s.partialReps}'),
+        if (hasReps)
+          (
+            'Lower · lift',
+            '${formatSeconds(s.averageOutMs)} · ${formatSeconds(s.averageReturnMs)}',
+          ),
+        if (hasReps) ('Range', '${s.averageRangePct.round()}%'),
+      ],
+      if (info.countsPerSide && (s.leftReps + s.rightReps) > 0)
+        ('Left · right', '${s.leftReps} · ${s.rightReps}'),
+      ('Calories', '${r.calories.round()}'),
+      ('Time', formatClock(r.durationMs)),
+      if (hr != null) ('Heart rate', '${hr.averageBpm.round()} · ${hr.maxBpm}'),
+    ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('${info.name} results'),
         automaticallyImplyLeading: false,
+        title: Text(info.name.toUpperCase()),
+        actions: [
+          IconButton(
+            tooltip: 'Done',
+            onPressed: () =>
+                Navigator.of(context).popUntil((route) => route.isFirst),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          _Hero(
-            color: color,
-            value: timed ? formatClock(r.holdMs) : '${r.reps}',
-            caption: timed
-                ? 'good-form hold · ${r.plan.describe(info)}'
-                : 'reps · ${r.plan.describe(info)}',
-            quality: timed || !hasReps ? null : s.averageQuality,
-          ),
-          if (rewards != null) ...[
-            const SizedBox(height: 12),
-            _RewardsCard(rewards: rewards, info: info),
-          ],
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 2.1,
-            children: [
-              if (timed) ...[
-                _Tile('Best hold', formatClock(s.bestHoldMs)),
-              ] else ...[
-                _Tile('Full-range reps', '${s.fullRangeReps}'),
-                _Tile('Partial attempts', '${s.partialReps}'),
-                _Tile(
-                  'Tempo ↓ / ↑',
-                  hasReps
-                      ? '${formatSeconds(s.averageOutMs)} / ${formatSeconds(s.averageReturnMs)}'
-                      : '–',
-                ),
-                _Tile(
-                  'Range of motion',
-                  hasReps ? '${s.averageRangePct.round()}%' : '–',
-                ),
-              ],
-              if (info.countsPerSide && (s.leftReps + s.rightReps) > 0)
-                _Tile('Left / right', '${s.leftReps} / ${s.rightReps}'),
-              _Tile('Calories', '${r.calories.round()} kcal'),
-              _Tile('Session time', formatClock(r.durationMs)),
-              if (hr != null)
-                _Tile(
-                  'Heart rate',
-                  '${hr.averageBpm.round()} avg · ${hr.maxBpm} max',
-                ),
-            ],
-          ),
-          if (r.blockResults.length > 1) ...[
-            const SizedBox(height: 20),
-            Text(
-              r.plan.blocks == r.plan.sets ? 'Sets' : 'Rounds',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (i, v) in r.blockResults.indexed)
-                  Chip(
-                    label: Text('${i + 1}: ${timed ? formatClock(v) : '$v'}'),
-                  ),
-              ],
-            ),
-          ],
-          if (hr != null && hr.zoneMs.any((z) => z > 0)) ...[
-            const SizedBox(height: 20),
-            Text('Heart-rate zones', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _ZoneBars(zoneMs: hr.zoneMs),
-          ],
-          if (s.repQualities.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('Form score per rep', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _QualityBars(values: s.repQualities),
-          ],
-          if (s.issues.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text('What the coach noticed', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            for (final issue in s.issues)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0x33FFA940),
-                  child: Text(
-                    '${issue.count}×',
-                    style: const TextStyle(
-                      color: Color(0xFFFFA940),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                title: Text(issue.message),
-              ),
-          ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(18),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Luxe.gutter, 24, Luxe.gutter, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Eyebrow('Session complete'),
+                const SizedBox(height: 12),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Icon(Icons.tips_and_updates_outlined, color: color),
-                    const SizedBox(width: 8),
-                    const Expanded(
+                    Text(
+                      timed ? formatClock(r.holdMs) : '${r.reps}',
+                      key: const Key('summary-value'),
+                      style: Luxe.display(
+                        120,
+                        height: 0.9,
+                      ).copyWith(fontFeatures: Luxe.tabular, letterSpacing: -3),
+                    ),
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
                       child: Text(
-                        'Coach tips for next time',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
+                        timed ? 'held' : 'reps',
+                        style: Luxe.display(28, color: Luxe.stone),
+                      ),
+                    ),
+                    const Spacer(),
+                    if (q != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: StatBlock(
+                          value: '${q.round()}',
+                          label: qualityLabel(q),
+                          size: 40,
+                          color: qualityColor(q),
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (rewards != null) ...[
+            const SizedBox(height: 24),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: _RewardsCard(rewards: rewards),
+            ),
+          ],
+          const SectionTitle('Detail'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: Wrap(
+              runSpacing: 22,
+              children: [
+                for (final (label, value) in stats)
+                  FractionallySizedBox(
+                    widthFactor: 0.5,
+                    child: StatBlock(value: value, label: label, size: 26),
+                  ),
+              ],
+            ),
+          ),
+          if (r.blockResults.length > 1) ...[
+            SectionTitle(r.plan.blocks == r.plan.sets ? 'Sets' : 'Rounds'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (i, v) in r.blockResults.indexed)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Luxe.line),
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: Text(
+                        '${i + 1}   ${timed ? formatClock(v) : '$v'}',
+                        style: const TextStyle(fontFeatures: Luxe.tabular),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (s.repQualities.isNotEmpty) ...[
+            const SectionTitle('Form, rep by rep'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: _QualityBars(values: s.repQualities),
+            ),
+          ],
+          if (hr != null && hr.zoneMs.any((z) => z > 0)) ...[
+            const SectionTitle('Heart-rate zones'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: _ZoneBars(zoneMs: hr.zoneMs),
+            ),
+          ],
+          if (s.issues.isNotEmpty) ...[
+            const SectionTitle('What the coach noticed'),
+            for (final issue in s.issues)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Luxe.gutter,
+                  0,
+                  Luxe.gutter,
+                  14,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Text(
+                        '${issue.count}×',
+                        style: Luxe.display(22, color: Luxe.ember),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          issue.message,
+                          style: const TextStyle(height: 1.4),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                for (final tip in s.tips)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text('•  $tip'),
-                  ),
-              ],
-            ),
-          ),
-          if (widget.demo) ...[
-            const SizedBox(height: 12),
-            Text(
-              'This was a demo with a synthetic athlete, so it isn\'t saved and earns no XP.',
-              style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54),
-            ),
+              ),
           ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _shareCard,
-            icon: const Icon(Icons.ios_share),
-            label: const Text('Create share card'),
-            style: FilledButton.styleFrom(backgroundColor: color),
-          ),
-          if (!widget.demo && (r.reps > 0 || r.holdMs > 0)) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const Key('share-crew'),
-              onPressed: _shareWithCrew,
-              icon: Icon(_sharedWithCrew ? Icons.check : Icons.groups),
-              label: Text(
-                _sharedWithCrew
-                    ? 'Shared with your crew'
-                    : 'Share with your crew',
+          if (s.tips.isNotEmpty) ...[
+            const SectionTitle('For next time'),
+            for (final tip in s.tips)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Luxe.gutter,
+                  0,
+                  Luxe.gutter,
+                  12,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8, right: 14),
+                      child: SizedBox(
+                        width: 12,
+                        child: Divider(color: Luxe.gold, thickness: 1),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        tip,
+                        style: const TextStyle(color: Luxe.stone, height: 1.45),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (widget.demo)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(Luxe.gutter, 16, Luxe.gutter, 0),
+              child: Text(
+                'A demo with a synthetic athlete: not saved, and earns no XP.',
+                style: TextStyle(color: Luxe.ash, fontSize: 12),
               ),
             ),
-          ],
-          if (signedIn && !widget.demo) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _posted ? null : _post,
-              icon: Icon(_posted ? Icons.check : Icons.campaign_outlined),
-              label: Text(_posted ? 'Posted' : 'Post to community'),
+          const SizedBox(height: 32),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton(
+                  onPressed: _shareCard,
+                  child: const Text('Create share card'),
+                ),
+                if (!widget.demo && (r.reps > 0 || r.holdMs > 0)) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    key: const Key('share-crew'),
+                    onPressed: _shareWithCrew,
+                    child: Text(
+                      _sharedWithCrew
+                          ? 'Sent to your crew'
+                          : 'Send to a friend',
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _again,
+                  child: const Text('Go again'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).popUntil((route) => route.isFirst),
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(color: Luxe.stone),
+                  ),
+                ),
+              ],
             ),
-          ],
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _again,
-            icon: const Icon(Icons.replay),
-            label: const Text('Go again'),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
-            child: const Text('Done'),
           ),
         ],
       ),
@@ -353,234 +365,88 @@ String recordLabel(PersonalRecord r) {
   };
 }
 
-class _CaptionDialog extends StatefulWidget {
-  const _CaptionDialog({required this.hint});
-  final String hint;
-
-  @override
-  State<_CaptionDialog> createState() => _CaptionDialogState();
-}
-
-class _CaptionDialogState extends State<_CaptionDialog> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Post to community'),
-    content: TextField(
-      controller: _text,
-      maxLength: 280,
-      maxLines: 3,
-      decoration: InputDecoration(hintText: widget.hint),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, _text.text.trim()),
-        child: const Text('Post'),
-      ),
-    ],
-  );
-}
-
 class _RewardsCard extends StatelessWidget {
-  const _RewardsCard({required this.rewards, required this.info});
+  const _RewardsCard({required this.rewards});
   final WorkoutRewards rewards;
-  final ExerciseInfo info;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return LuxeCard(
       key: const Key('rewards-card'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF3A2A00), Color(0xFF161C22)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x88FFC53D)),
-      ),
+      borderColor: Luxe.goldDim,
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '+${rewards.xpGained} XP',
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFFFFC53D),
-                ),
+                '+${rewards.xpGained}',
+                style: Luxe.display(40, color: Luxe.gold),
+              ),
+              const SizedBox(width: 8),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Eyebrow('XP', color: Luxe.gold),
               ),
               const Spacer(),
               if (rewards.streakDays > 0)
-                Text(
-                  '🔥 ${rewards.streakDays}-day streak',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '${rewards.streakDays}-day streak',
+                    style: const TextStyle(color: Luxe.stone, fontSize: 13),
+                  ),
                 ),
             ],
           ),
-          if (rewards.newLevel != null)
-            Text(
-              '⚡ Level up! You reached level ${rewards.newLevel}',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+          if (rewards.newLevel != null) ...[
+            const SizedBox(height: 14),
+            Text('Level ${rewards.newLevel} reached.', style: Luxe.display(24)),
+          ],
+          for (final r in rewards.newRecords) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Eyebrow('Record', color: Luxe.gold),
+                const SizedBox(width: 12),
+                Expanded(child: Text(recordLabel(r))),
+              ],
             ),
-          for (final r in rewards.newRecords)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '🏆 New PR · ${recordLabel(r)}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
+          ],
           if (rewards.newBadges.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final b in rewards.newBadges)
-                  Chip(
-                    avatar: Icon(
-                      Icons.military_tech,
-                      color: badgeTierColor(b.tier),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
                     ),
-                    label: Text(b.name),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: badgeTierColor(b.tier)),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.workspace_premium_outlined,
+                          size: 15,
+                          color: badgeTierColor(b.tier),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(b.name, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
                   ),
               ],
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({
-    required this.color,
-    required this.value,
-    required this.caption,
-    required this.quality,
-  });
-
-  final Color color;
-  final String value;
-  final String caption;
-  final double? quality;
-
-  @override
-  Widget build(BuildContext context) {
-    final q = quality;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  key: const Key('summary-value'),
-                  style: TextStyle(
-                    fontSize: 56,
-                    fontWeight: FontWeight.w900,
-                    color: color,
-                    height: 1,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(caption, style: const TextStyle(color: Colors.white70)),
-              ],
-            ),
-          ),
-          if (q != null)
-            Column(
-              children: [
-                SizedBox.square(
-                  dimension: 78,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: q / 100,
-                        strokeWidth: 8,
-                        color: qualityColor(q),
-                        backgroundColor: Colors.white12,
-                      ),
-                      Center(
-                        child: Text(
-                          '${q.round()}',
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  qualityLabel(q),
-                  style: TextStyle(color: qualityColor(q), fontSize: 12),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white60, fontSize: 12),
-          ),
         ],
       ),
     );
@@ -598,25 +464,21 @@ class _ZoneBars extends StatelessWidget {
       children: [
         for (var z = 4; z >= 0; z--)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
                 SizedBox(
-                  width: 90,
+                  width: 96,
                   child: Text(
-                    'Z${z + 1} ${hrZoneNames[z]}',
-                    style: const TextStyle(fontSize: 12),
+                    hrZoneNames[z],
+                    style: const TextStyle(fontSize: 13, color: Luxe.stone),
                   ),
                 ),
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: total == 0 ? 0 : zoneMs[z] / total,
-                      minHeight: 10,
-                      color: hrZoneColors[z],
-                      backgroundColor: Colors.white10,
-                    ),
+                  child: HairlineProgress(
+                    value: total == 0 ? 0 : zoneMs[z] / total,
+                    color: hrZoneColors[z],
+                    height: 4,
                   ),
                 ),
                 SizedBox(
@@ -624,7 +486,10 @@ class _ZoneBars extends StatelessWidget {
                   child: Text(
                     formatClock(zoneMs[z]),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontFeatures: Luxe.tabular,
+                    ),
                   ),
                 ),
               ],
@@ -643,25 +508,34 @@ class _QualityBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 90,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final (i, v) in values.indexed)
-            Expanded(
-              child: Tooltip(
-                message: 'Rep ${i + 1}: $v%',
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  height: 10 + 80 * v / 100,
-                  decoration: BoxDecoration(
-                    color: qualityColor(v.toDouble()),
-                    borderRadius: BorderRadius.circular(4),
+      height: 88,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final slot = box.maxWidth / values.length.clamp(12, 60);
+          final bar = (slot * 0.45).clamp(2.0, 8.0);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, v) in values.indexed)
+                SizedBox(
+                  width: slot,
+                  child: Tooltip(
+                    message: 'Rep ${i + 1}: $v',
+                    child: Center(
+                      child: Container(
+                        width: bar,
+                        height: 6 + 80 * v / 100,
+                        decoration: BoxDecoration(
+                          color: qualityColor(v.toDouble()),
+                          borderRadius: BorderRadius.circular(bar),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

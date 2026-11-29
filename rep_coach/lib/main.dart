@@ -10,8 +10,10 @@ import 'src/services/crew.dart';
 import 'src/services/health_service.dart';
 import 'src/services/heart_rate.dart';
 import 'src/services/history_store.dart';
+import 'src/services/permissions.dart';
 import 'src/services/profile_store.dart';
 import 'src/services/voice_coach.dart';
+import 'src/ui/luxe.dart';
 
 Future<void> main() async {
   runZonedGuarded(_start, (error, stack) {
@@ -31,6 +33,7 @@ Future<void> _start() async {
       createVoice: () => VoiceCoach(tts: FlutterTts()),
       heartRate: BleHeartRateMonitor(),
       health: PlatformHealthService(),
+      permissions: PlatformPermissions(),
     );
     await services.init();
     runApp(RepUpApp(services: services));
@@ -73,21 +76,14 @@ class StartupErrorApp extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: Colors.orangeAccent,
-                  ),
+                  const Eyebrow('Something went wrong', color: Luxe.ember),
+                  const SizedBox(height: 14),
+                  Text('RepUp couldn\'t start.', style: Luxe.display(38)),
                   const SizedBox(height: 12),
-                  const Text(
-                    'RepUp couldn\'t start',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 8),
                   const Text(
                     'Something on this device stopped the app from starting. '
                     'Please copy the details below and send them to us.',
-                    style: TextStyle(color: Colors.white70),
+                    style: TextStyle(color: Luxe.stone, height: 1.45),
                   ),
                   const SizedBox(height: 16),
                   Expanded(
@@ -97,22 +93,18 @@ class StartupErrorApp extends StatelessWidget {
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 12,
+                          color: Luxe.stone,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  FilledButton.icon(
+                  FilledButton(
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: details));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(const SnackBar(content: Text('Copied')));
-                      }
+                      if (context.mounted) showLuxeToast(context, 'Copied');
                     },
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copy details'),
+                    child: const Text('Copy details'),
                   ),
                 ],
               ),

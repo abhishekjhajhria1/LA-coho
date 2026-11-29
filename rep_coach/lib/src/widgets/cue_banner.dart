@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/types.dart';
+import '../ui/luxe.dart';
 import '../util/exercise_ui.dart';
 
 /// The coach's latest message, colour coded by severity.
@@ -36,24 +37,24 @@ class CueBanner extends StatelessWidget {
         key: ValueKey('${cue.kind}-${cue.message}'),
         onTap: onDismiss,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color, width: 2),
+            color: Luxe.ink.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: color.withValues(alpha: 0.7)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(severityIcon(cue.severity), color: color),
+              Icon(severityIcon(cue.severity), color: color, size: 18),
               const SizedBox(width: 10),
               Flexible(
                 child: Text(
                   cue.message,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    color: Luxe.ivory,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),

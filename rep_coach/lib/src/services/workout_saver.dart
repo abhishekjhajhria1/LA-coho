@@ -30,7 +30,7 @@ Future<WorkoutRewards?> saveWorkout(
   final before = await services.history.load();
   final rewards = await services.progress.rewardsFor(record, before: before);
   await services.history.add(record);
-  final profile = services.social.profile;
+  final profile = services.user.profile;
   if (profile.healthConnected && profile.saveToHealth) {
     await services.health.saveWorkout(
       exercise: result.info.kind,

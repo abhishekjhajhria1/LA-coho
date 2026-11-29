@@ -73,17 +73,19 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Create share card'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Create share card'));
     await tester.pumpAndSettle();
     expect(find.byType(ShareCard), findsOneWidget);
-    expect(find.text('REPUP'), findsOneWidget);
+    expect(find.text('RepUp'), findsOneWidget);
     expect(find.text('REPS'), findsOneWidget);
-    expect(find.text('🏅 First Rep'), findsOneWidget);
+    expect(find.text('FIRST REP'), findsOneWidget);
 
     // Other formats and styles render too.
     await tester.tap(find.text('Post'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Neon'));
+    await tester.tap(find.text('Ivory'));
     await tester.pumpAndSettle();
     expect(find.byType(ShareCard), findsOneWidget);
   });

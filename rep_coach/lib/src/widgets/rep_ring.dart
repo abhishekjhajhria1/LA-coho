@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/luxe.dart';
+
 /// Circular counter: the arc shows how far into the current rep the user is
 /// (or the hold progress), the centre shows the count.
 class RepRing extends StatelessWidget {
@@ -35,22 +37,18 @@ class RepRing extends StatelessWidget {
               FittedBox(
                 child: Text(
                   value,
-                  style: TextStyle(
-                    fontSize: size * 0.34,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    height: 1,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: Luxe.display(size * 0.42)
+                      .copyWith(fontFeatures: Luxe.tabular),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: size * 0.1,
-                  color: Colors.white70,
-                  fontWeight: FontWeight.w600,
+                  fontSize: size * 0.085,
+                  color: Luxe.stone,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.6,
                 ),
               ),
             ],
@@ -69,16 +67,16 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = size.width * 0.08;
+    final stroke = size.width * 0.018;
     final rect = Offset.zero & size;
     final inner = rect.deflate(stroke / 2);
     canvas.drawCircle(
       rect.center,
       size.width / 2,
-      Paint()..color = Colors.black.withValues(alpha: 0.55),
+      Paint()..color = Luxe.ink.withValues(alpha: 0.62),
     );
     final track = Paint()
-      ..color = Colors.white12
+      ..color = Luxe.line
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     canvas.drawArc(inner, 0, math.pi * 2, false, track);

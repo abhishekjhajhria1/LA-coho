@@ -16,13 +16,17 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove"/>
 
-    <!-- Community server. -->
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No internet: everything stays on the phone. Plugins (ML Kit's usage
+         logging) would otherwise add it. Debug builds re-add it for tooling. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
 
-    <!-- Bluetooth heart-rate sensors (no location needed on Android 12+). -->
+    <!-- Nearby crew sync and heart-rate sensors over Bluetooth ("Nearby
+         devices"; no location needed on Android 12+). -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
 
     <!-- Health Connect: wellness data for readiness, and saving workouts. -->
     <uses-permission android:name="android.permission.health.READ_STEPS"/>

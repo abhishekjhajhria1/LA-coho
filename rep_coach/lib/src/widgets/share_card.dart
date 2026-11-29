@@ -4,21 +4,22 @@ import 'package:material_ui/material_ui.dart' hide Badge;
 
 import '../pose/pose_source.dart';
 import '../rust/api/types.dart';
+import '../ui/luxe.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
 
-enum ShareCardStyle { aurora, neon, mono }
+enum ShareCardStyle { noir, ivory, mono }
 
 enum ShareCardShape { story, square }
 
-/// A poster of the workout: big number, form score, stats, badges and the
-/// skeleton of the user's best rep.
+/// A poster of the workout: the number, form, stats, honours and a fine-line
+/// drawing of the user's best rep.
 class ShareCard extends StatelessWidget {
   const ShareCard({
     super.key,
     required this.result,
     this.rewards,
-    this.style = ShareCardStyle.aurora,
+    this.style = ShareCardStyle.noir,
     this.shape = ShareCardShape.story,
     this.username,
   });
@@ -34,38 +35,38 @@ class ShareCard extends StatelessWidget {
       ? const Size(360, 640)
       : const Size(360, 360);
 
-  List<Color> get _gradient {
-    final c = exerciseColor(result.info.kind);
-    return switch (style) {
-      ShareCardStyle.aurora => [
-        Color.lerp(c, Colors.black, 0.1)!,
-        const Color(0xFF1B1F3B),
-        const Color(0xFF090A0F),
-      ],
-      ShareCardStyle.neon => [
-        const Color(0xFF0D0221),
-        Color.lerp(c, const Color(0xFFFF00E5), 0.35)!,
-        const Color(0xFF0D0221),
-      ],
-      ShareCardStyle.mono => [
-        const Color(0xFF111111),
-        const Color(0xFF1F1F1F),
-        const Color(0xFF000000),
-      ],
-    };
-  }
-
-  Color get _accent => style == ShareCardStyle.mono
-      ? Colors.white
-      : exerciseColor(result.info.kind);
+  ({Color bg, Color fg, Color muted, Color accent, Color line}) get _palette =>
+      switch (style) {
+        ShareCardStyle.noir => (
+          bg: Luxe.ink,
+          fg: Luxe.ivory,
+          muted: Luxe.stone,
+          accent: Luxe.gold,
+          line: Luxe.line,
+        ),
+        ShareCardStyle.ivory => (
+          bg: const Color(0xFFEFE9DE),
+          fg: const Color(0xFF151413),
+          muted: const Color(0xFF6E675C),
+          accent: const Color(0xFF8C6D3D),
+          line: const Color(0xFFD6CDBE),
+        ),
+        ShareCardStyle.mono => (
+          bg: Colors.black,
+          fg: Colors.white,
+          muted: const Color(0xFF9A9A9A),
+          accent: Colors.white,
+          line: const Color(0xFF333333),
+        ),
+      };
 
   @override
   Widget build(BuildContext context) {
     final r = result;
     final s = r.summary;
+    final c = _palette;
     final timed = r.info.isTimed;
     final big = timed ? formatClock(r.holdMs) : '${r.reps}';
-    final unit = timed ? 'HOLD' : 'REPS';
     final story = shape == ShareCardShape.story;
     final quality = s.averageQuality;
     final hr = r.heartRate;
@@ -73,9 +74,23 @@ class ShareCard extends StatelessWidget {
     final records = rewards?.newRecords ?? const <PersonalRecord>[];
     final streak = rewards?.streakDays ?? 0;
 
+    TextStyle serif(double size, [Color? color]) => TextStyle(
+      fontFamily: Luxe.serif,
+      fontSize: size,
+      height: 1,
+      color: color ?? c.fg,
+      letterSpacing: -0.5,
+    );
+    TextStyle label([Color? color]) => TextStyle(
+      fontFamily: Luxe.sans,
+      fontSize: 8.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 1.8,
+      color: color ?? c.muted,
+    );
+
     final stats = <(String, String)>[
-      if (!timed && s.averageRepMs > 0)
-        ('TEMPO', formatSeconds(s.averageRepMs)),
+      if (!timed && s.reps > 0) ('FORM', '${quality.round()}'),
       ('KCAL', r.calories.round().toString()),
       if (hr != null) ('AVG HR', hr.averageBpm.round().toString()),
       if (timed)
@@ -88,179 +103,102 @@ class ShareCard extends StatelessWidget {
       size: logicalSize,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: _gradient,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: c.bg,
+          gradient: style == ShareCardStyle.noir
+              ? const RadialGradient(
+                  center: Alignment(0.7, -0.4),
+                  radius: 1.1,
+                  colors: [Color(0xFF1E1A12), Luxe.ink],
+                )
+              : null,
         ),
         child: Stack(
           children: [
             if (r.bestPose != null)
               Positioned(
-                right: story ? -20 : -10,
-                top: story ? 150 : 40,
-                width: story ? 260 : 190,
-                height: story ? 330 : 260,
+                right: story ? -6 : 0,
+                top: story ? 170 : 56,
+                width: story ? 230 : 170,
+                height: story ? 300 : 230,
                 child: CustomPaint(
-                  painter: PoseArtPainter(r.bestPose!, _accent),
+                  painter: PoseArtPainter(r.bestPose!, c.accent),
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.all(22),
+              padding: EdgeInsets.all(story ? 28 : 22),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.bolt, color: _accent, size: 18),
-                      const SizedBox(width: 4),
-                      const Text(
-                        'REPUP',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 3,
-                          fontSize: 12,
-                        ),
+                      Text(
+                        'RepUp',
+                        style: serif(18).copyWith(fontStyle: FontStyle.italic),
                       ),
                       const Spacer(),
                       if (streak > 1)
-                        Text(
-                          '🔥 $streak-day streak',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text('$streak-DAY STREAK', style: label()),
                     ],
                   ),
-                  SizedBox(height: story ? 36 : 14),
-                  Text(
-                    r.info.name.toUpperCase(),
-                    style: TextStyle(
-                      color: _accent,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                      fontSize: 15,
-                    ),
-                  ),
+                  SizedBox(height: story ? 64 : 18),
+                  Text(r.info.name.toUpperCase(), style: label(c.accent)),
+                  const SizedBox(height: 10),
                   Text(
                     big,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: story ? 120 : 84,
-                      height: 1,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -4,
-                    ),
+                    style: serif(story ? 150 : 96).copyWith(letterSpacing: -4),
                   ),
-                  Text(
-                    unit,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      letterSpacing: 6,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (!timed && s.reps > 0)
-                    Row(
-                      children: [
-                        SizedBox.square(
-                          dimension: 46,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              CircularProgressIndicator(
-                                value: quality / 100,
-                                strokeWidth: 5,
-                                color: _accent,
-                                backgroundColor: Colors.white24,
-                              ),
-                              Center(
-                                child: Text(
-                                  '${quality.round()}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'FORM SCORE\n${qualityLabel(quality).toUpperCase()}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  const Spacer(),
-                  if (records.isNotEmpty)
-                    _Ribbon(text: '🏆 NEW PERSONAL RECORD', color: _accent),
-                  if (badges.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final b in badges.take(3))
-                          _Ribbon(
-                            text: '🏅 ${b.name}',
-                            color: badgeTierColor(b.tier),
-                          ),
-                      ],
+                  const SizedBox(height: 6),
+                  Text(timed ? 'HELD' : 'REPS', style: label()),
+                  if (!timed && s.reps > 0) ...[
+                    const SizedBox(height: 18),
+                    Text(
+                      qualityLabel(quality),
+                      style: serif(
+                        22,
+                        c.accent,
+                      ).copyWith(fontStyle: FontStyle.italic),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const Spacer(),
+                  if (records.isNotEmpty || badges.isNotEmpty) ...[
+                    if (records.isNotEmpty)
+                      Text('PERSONAL RECORD', style: label(c.accent)),
+                    for (final b in badges.take(2))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(b.name.toUpperCase(), style: label(c.fg)),
+                      ),
+                    const SizedBox(height: 16),
+                  ],
+                  Container(height: 1, color: c.line),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
-                      for (final (label, value) in stats.take(4))
+                      for (final (name, value) in stats.take(4))
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                value,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              Text(
-                                label,
-                                style: const TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 9,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
+                              Text(value, style: serif(24)),
+                              const SizedBox(height: 6),
+                              Text(name, style: label()),
                             ],
                           ),
                         ),
                     ],
                   ),
                   if (story) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 18),
                     Text(
                       [
-                        if (username != null) '@$username',
+                        if (username != null && username!.isNotEmpty)
+                          username!.toUpperCase(),
                         _date(r.startedAt),
-                        r.plan.describe(r.info),
-                      ].join('  ·  '),
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10,
-                      ),
+                        r.plan.describe(r.info).toUpperCase(),
+                      ].join('   ·   '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: label(),
                     ),
                   ],
                 ],
@@ -274,48 +212,14 @@ class ShareCard extends StatelessWidget {
 
   static String _date(DateTime t) {
     const months = [
-      'JAN',
-      'FEB',
-      'MAR',
-      'APR',
-      'MAY',
-      'JUN',
-      'JUL',
-      'AUG',
-      'SEP',
-      'OCT',
-      'NOV',
-      'DEC',
+      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
+      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
     ];
     return '${t.day} ${months[t.month - 1]} ${t.year}';
   }
 }
 
-class _Ribbon extends StatelessWidget {
-  const _Ribbon({required this.text, required this.color});
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.2),
-      border: Border.all(color: color),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-      ),
-    ),
-  );
-}
-
-/// Glowing skeleton art of a pose, scaled to fit without distortion.
+/// Fine-line drawing of a pose, scaled to fit without distortion.
 class PoseArtPainter extends CustomPainter {
   PoseArtPainter(this.frame, this.color);
   final PoseFrame frame;
@@ -356,13 +260,13 @@ class PoseArtPainter extends CustomPainter {
     Offset t(Offset p) => p * scale + offset;
 
     final glow = Paint()
-      ..color = color.withValues(alpha: 0.35)
-      ..strokeWidth = 14
+      ..color = color.withValues(alpha: 0.18)
+      ..strokeWidth = 8
       ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     final line = Paint()
       ..color = color
-      ..strokeWidth = 5
+      ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     for (final paint in [glow, line]) {
       for (final (a, b) in _bones) {
@@ -370,17 +274,20 @@ class PoseArtPainter extends CustomPainter {
         if (pa != null && pb != null) canvas.drawLine(t(pa), t(pb), paint);
       }
     }
-    final dot = Paint()..color = Colors.white;
+    final dot = Paint()..color = color;
     for (final i in const [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
       final p = pts[i];
-      if (p != null) canvas.drawCircle(t(p), 4.5, dot);
+      if (p != null) canvas.drawCircle(t(p), 2.6, dot);
     }
     final nose = pts[0];
     if (nose != null) {
       canvas.drawCircle(
         t(nose),
-        11,
-        Paint()..color = color.withValues(alpha: 0.9),
+        9,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
       );
     }
   }

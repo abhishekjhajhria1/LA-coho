@@ -5,6 +5,7 @@ import '../rust/api/health.dart';
 import '../rust/api/types.dart';
 import '../services/health_service.dart';
 import '../services/progress_service.dart';
+import '../ui/luxe.dart';
 
 /// Daily readiness from Apple Health / Health Connect (sleep, resting heart
 /// rate, HRV) plus recent training load.
@@ -47,7 +48,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
     if (_loading) return;
     _loading = true;
     final services = Services.of(context);
-    final profile = services.social.profile;
+    final profile = services.user.profile;
     final snapshot = profile.healthConnected
         ? await services.health.snapshot()
         : null;
@@ -81,24 +82,20 @@ class _ReadinessCardState extends State<ReadinessCard> {
     final ok = await services.health.connect();
     if (!mounted) return;
     if (ok) {
-      await services.social.updateProfile(
-        services.social.profile.copyWith(healthConnected: true),
+      await services.user.update(
+        services.user.profile.copyWith(healthConnected: true),
       );
       await _load();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Health data is not available on this device.'),
-        ),
-      );
+      showLuxeToast(context, 'Health data is not available on this device.');
     }
   }
 
   Color _color(ReadinessLevel level) => switch (level) {
-    ReadinessLevel.push => const Color(0xFF52C41A),
-    ReadinessLevel.steady => const Color(0xFFFFC53D),
-    ReadinessLevel.recover => const Color(0xFFFF7A45),
-    ReadinessLevel.unknown => const Color(0xFF4DA3FF),
+    ReadinessLevel.push => Luxe.sage,
+    ReadinessLevel.steady => Luxe.gold,
+    ReadinessLevel.recover => Luxe.ember,
+    ReadinessLevel.unknown => Luxe.stone,
   };
 
   @override
@@ -107,22 +104,29 @@ class _ReadinessCardState extends State<ReadinessCard> {
     final s = _snapshot;
     final color = _color(r?.level ?? ReadinessLevel.unknown);
     final known = r != null && r.level != ReadinessLevel.unknown;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          colors: [color.withValues(alpha: 0.28), const Color(0xFF161C22)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
+    final connected = Services.of(context).user.profile.healthConnected;
+    return LuxeCard(
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Eyebrow('Readiness'),
+                    const SizedBox(height: 10),
+                    Text(
+                      r?.headline ?? 'Reading your day…',
+                      style: Luxe.display(28, height: 1.1),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
               SizedBox.square(
                 dimension: 64,
                 child: Stack(
@@ -130,138 +134,122 @@ class _ReadinessCardState extends State<ReadinessCard> {
                   children: [
                     CircularProgressIndicator(
                       value: known ? r.score / 100 : 0,
-                      strokeWidth: 7,
+                      strokeWidth: 2,
                       color: color,
-                      backgroundColor: Colors.white12,
+                      backgroundColor: Luxe.line,
                     ),
                     Center(
                       child: known
                           ? Text(
                               '${r.score}',
                               key: const Key('readiness-score'),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: Luxe.display(26, color: color),
                             )
-                          : Icon(Icons.favorite_border, color: color),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'TODAY\'S READINESS',
-                      style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 1.2,
-                        color: Colors.white60,
-                      ),
-                    ),
-                    Text(
-                      r?.headline ?? 'Checking…',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
+                          : const Icon(
+                              Icons.favorite_border_rounded,
+                              color: Luxe.stone,
+                              size: 20,
+                            ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(r?.advice ?? '', style: const TextStyle(color: Colors.white70)),
-          if (r != null && r.factors.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final f in r.factors)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white10,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(f, style: const TextStyle(fontSize: 12)),
-                  ),
-              ],
+          if ((r?.advice ?? '').isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              r!.advice,
+              style: const TextStyle(color: Luxe.stone, height: 1.45),
             ),
           ],
-          if (s != null && (s.steps != null || s.activeEnergyKcal != null)) ...[
-            const SizedBox(height: 12),
+          if (r != null && r.factors.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            for (final f in r.factors)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 1,
+                      margin: const EdgeInsets.only(top: 9, right: 12),
+                      color: color,
+                    ),
+                    Expanded(
+                      child: Text(
+                        f,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Luxe.stone,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (s != null &&
+              (s.steps != null ||
+                  s.activeEnergyKcal != null ||
+                  s.sleepHours != null)) ...[
+            const SizedBox(height: 18),
+            const Divider(),
+            const SizedBox(height: 16),
             Row(
               children: [
-                if (s.steps != null)
-                  _Mini(Icons.directions_walk, '${s.steps}', 'steps'),
-                if (s.activeEnergyKcal != null)
-                  _Mini(
-                    Icons.local_fire_department,
-                    s.activeEnergyKcal!.round().toString(),
-                    'active kcal',
-                  ),
                 if (s.sleepHours != null)
-                  _Mini(
-                    Icons.bedtime_outlined,
-                    s.sleepHours!.toStringAsFixed(1),
-                    'h sleep',
+                  Expanded(
+                    child: StatBlock(
+                      value: s.sleepHours!.toStringAsFixed(1),
+                      label: 'Hours slept',
+                      size: 24,
+                    ),
+                  ),
+                if (s.steps != null)
+                  Expanded(
+                    child: StatBlock(
+                      value: '${s.steps}',
+                      label: 'Steps',
+                      size: 24,
+                    ),
+                  ),
+                if (s.activeEnergyKcal != null)
+                  Expanded(
+                    child: StatBlock(
+                      value: s.activeEnergyKcal!.round().toString(),
+                      label: 'Active kcal',
+                      size: 24,
+                    ),
                   ),
               ],
             ),
           ],
-          if (!Services.of(context).social.profile.healthConnected) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _connect,
-              icon: const Icon(Icons.watch_outlined),
-              label: const Text('Connect Health & wearables'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Mini extends StatelessWidget {
-  const _Mini(this.icon, this.value, this.label);
-  final IconData icon;
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: Colors.white60),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text.rich(
-              TextSpan(
+          if (!connected) ...[
+            const SizedBox(height: 18),
+            GestureDetector(
+              onTap: _connect,
+              child: const Row(
                 children: [
-                  TextSpan(
-                    text: value,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  Flexible(
+                    child: Text(
+                      'Connect Health & wearables',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Luxe.gold,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
-                  TextSpan(
-                    text: ' $label',
-                    style: const TextStyle(color: Colors.white60, fontSize: 12),
-                  ),
+                  SizedBox(width: 6),
+                  Icon(Icons.arrow_forward_rounded, color: Luxe.gold, size: 16),
                 ],
               ),
-              overflow: TextOverflow.ellipsis,
             ),
-          ),
+          ],
         ],
       ),
     );

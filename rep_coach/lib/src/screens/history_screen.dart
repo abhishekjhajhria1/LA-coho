@@ -4,6 +4,7 @@ import '../app.dart';
 import '../rust/api/exercises.dart';
 import '../services/history_store.dart';
 import '../util/exercise_ui.dart';
+import '../ui/luxe.dart';
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = [
@@ -68,12 +69,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final records = _records;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('History'),
+        title: const Text('HISTORY'),
         actions: [
           if (records != null && records.isNotEmpty)
             IconButton(
               tooltip: 'Clear history',
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _clear,
             ),
         ],
@@ -87,14 +88,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
               'No workouts yet.\nFinish a set with the camera and it will '
               'show up here.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white60),
+              style: TextStyle(color: Luxe.stone),
             ),
           ),
         ),
         _ => ListView.separated(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           itemCount: records.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          separatorBuilder: (_, _) =>
+              const Divider(indent: Luxe.gutter, endIndent: Luxe.gutter),
           itemBuilder: (context, i) => _RecordTile(record: records[i]),
         ),
       },
@@ -110,30 +112,43 @@ class _RecordTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = exerciseInfo(kind: record.exercise);
-    final color = exerciseColor(record.exercise);
     final main = info.isTimed
         ? '${formatClock(record.holdMs)} hold'
         : '${record.reps} reps';
-    return Material(
-      color: const Color(0xFF161C22),
-      borderRadius: BorderRadius.circular(16),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.18),
-          child: Icon(exerciseIcon(record.exercise), color: color),
-        ),
-        title: Text('${info.name} · $main'),
-        subtitle: Text(formatWhen(record.timestamp)),
-        trailing: info.isTimed || record.reps == 0
-            ? null
-            : Text(
-                '${record.averageQuality.round()}%',
-                style: TextStyle(
-                  color: qualityColor(record.averageQuality),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Luxe.gutter,
+        vertical: 14,
+      ),
+      child: Row(
+        children: [
+          Emblem(exerciseIcon(record.exercise), size: 40),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${info.name} · $main',
+                  style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
+                const SizedBox(height: 3),
+                Text(
+                  formatWhen(record.timestamp),
+                  style: const TextStyle(color: Luxe.ash, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (!info.isTimed && record.reps > 0)
+            Text(
+              '${record.averageQuality.round()}%',
+              style: Luxe.display(
+                24,
+                color: qualityColor(record.averageQuality),
               ),
+            ),
+        ],
       ),
     );
   }

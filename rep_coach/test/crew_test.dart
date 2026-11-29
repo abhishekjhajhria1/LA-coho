@@ -1,8 +1,6 @@
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rep_coach/src/app.dart';
 import 'package:rep_coach/src/rust/api/types.dart';
@@ -11,7 +9,8 @@ import 'package:rep_coach/src/screens/summary_screen.dart';
 import 'package:rep_coach/src/services/crew.dart';
 import 'package:rep_coach/src/services/history_store.dart';
 import 'package:rep_coach/src/services/profile_store.dart';
-import 'package:rep_coach/src/services/social_api.dart';
+import 'package:rep_coach/src/services/nearby.dart';
+import 'package:rep_coach/src/services/permissions.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
 
 import 'summary_test.dart' show squatResult;
@@ -31,27 +30,6 @@ WorkoutRecord rec(
   durationMs: 60000,
   target: 10,
 );
-
-Map<String, Object?> activityJson(String title) => {
-  'id': 1,
-  'user': {'username': 'alice', 'display_name': 'Alice', 'avatar_color': 1},
-  'exercise': 'squat',
-  'title': title,
-  'caption': '',
-  'reps': 10,
-  'hold_ms': 0,
-  'duration_ms': 1000,
-  'average_quality': 90.0,
-  'calories': 1.0,
-  'badges': <String>[],
-  'records': <String>[],
-  'rep_qualities': <int>[],
-  'hype_count': 0,
-  'comment_count': 0,
-  'hyped_by_me': false,
-  'reactions': <String>[],
-  'created_at': 0,
-};
 
 void main() {
   setUpAll(initRustForTests);
@@ -223,46 +201,6 @@ void main() {
     expect(broken.myId, isNotEmpty);
   });
 
-  test('offline community posts are queued and sent later', () async {
-    final crew = Crew(MemoryCrewStore());
-    await crew.load();
-    await crew.queuePost(
-      const ActivityDraft(exercise: ExerciseKind.squat, title: 'A', reps: 10),
-    );
-    await crew.queuePost(
-      const ActivityDraft(
-        exercise: ExerciseKind.pushUp,
-        title: 'B',
-        reps: 5,
-        averageBpm: 120,
-        repQualities: [90, 80],
-      ),
-    );
-
-    final down = SocialApi(
-      baseUrl: 'https://down.example',
-      client: MockClient((_) async => throw Exception('offline')),
-    );
-    expect(await crew.flushPending(down), 0);
-    expect(crew.pendingPostCount, 2);
-
-    final bodies = <Map<String, Object?>>[];
-    final up = SocialApi(
-      baseUrl: 'https://up.example',
-      token: 't',
-      client: MockClient((req) async {
-        final body = jsonDecode(req.body) as Map<String, Object?>;
-        bodies.add(body);
-        return http.Response(jsonEncode(activityJson('${body['title']}')), 200);
-      }),
-    );
-    expect(await crew.flushPending(up), 2);
-    expect(crew.pendingPostCount, 0);
-    expect(bodies.map((b) => b['title']), ['A', 'B']);
-    expect(bodies.last['average_bpm'], 120);
-    expect(bodies.last['rep_qualities'], [90, 80]);
-  });
-
   test('quick start follows readiness', () {
     expect(quickPick(ReadinessLevel.push).program.name, 'HIIT Inferno');
     expect(quickPick(ReadinessLevel.steady).program.name, 'Full Body Blast');
@@ -270,7 +208,21 @@ void main() {
     expect(quickPick(ReadinessLevel.unknown).program.name, 'Full Body Blast');
   });
 
+  /// Scrolls the list until [f] is built, then fully into view.
+  Future<void> reveal(WidgetTester tester, Finder f, {bool up = false}) async {
+    if (f.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        f,
+        up ? -200 : 200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> addCode(WidgetTester tester, String text) async {
+    await reveal(tester, find.byKey(const Key('crew-add-code')));
     await tester.tap(find.byKey(const Key('crew-add-code')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('crew-code-field')), text);
@@ -278,7 +230,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('crew works end to end without a server', (tester) async {
+  testWidgets('crew works end to end with message codes', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -290,6 +242,7 @@ void main() {
       ]),
       createVoice: VoiceCoach.silent,
       cameraAvailable: false,
+      profileStore: MemoryProfileStore(const UserProfile(onboarded: true)),
       shareText: (text) async => shared.add(text),
     );
     await services.init();
@@ -297,32 +250,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('quick-start')), findsOneWidget);
 
-    await tester.tap(find.text('Community'));
+    await tester.tap(find.text('Crew'));
     await tester.pumpAndSettle();
-    expect(find.text('Train with your crew'), findsOneWidget);
+    expect(find.text('Friends in the room.'), findsOneWidget);
 
-    // Sharing asks for a name the first time.
+    // Inviting by message asks for a name the first time.
+    await reveal(tester, find.byKey(const Key('crew-share-card')));
     await tester.tap(find.byKey(const Key('crew-share-card')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('crew-name')), 'Alice');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(shared.single, contains('REPUP1.'));
-    expect(services.social.profile.name, 'Alice');
+    expect(services.user.profile.name, 'Alice');
 
     // A friend's phone.
     final bob = Crew(MemoryCrewStore());
     await bob.load();
     await addCode(tester, 'Bob says hi!\n${bob.cardCode(name: 'Bob')}');
-    expect(find.text('Bob joined your crew 🤝'), findsOneWidget);
+    expect(find.text('Bob joined your crew'), findsOneWidget);
     expect(find.text('Bob'), findsWidgets);
-    expect(find.text('Train with your crew'), findsNothing);
 
     // Text without a code is explained.
     await addCode(tester, 'just some text');
     expect(find.textContaining('No RepUp code found'), findsOneWidget);
 
     // Alice starts a duel; Bob takes it and sends back his score.
+    await reveal(tester, find.text('New'), up: true);
+    await tester.tap(find.text('New'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('crew-new-duel')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('crew-challenge-create')));
@@ -333,18 +289,15 @@ void main() {
     await bob.importText(shared.last);
     final duel = bob.challenges().single;
     await addCode(tester, bob.resultCode(duel, name: 'Bob', value: 55));
+    await reveal(tester, find.text('55 reps'), up: true);
     expect(find.text('55 reps'), findsOneWidget);
 
-    // Crew leaderboard includes Alice's live stats.
-    await tester.scrollUntilVisible(
-      find.text('Alice (you)').last,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('40 reps'), findsOneWidget);
+    // The crew leaderboard includes Alice's live stats.
+    await reveal(tester, find.text('40 reps'));
+    expect(find.text('Alice (you)'), findsWidgets);
   });
 
-  testWidgets('summary shares the workout with the crew', (tester) async {
+  testWidgets('summary sends the workout to a friend', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -355,7 +308,10 @@ void main() {
       history: MemoryHistoryStore(),
       createVoice: VoiceCoach.silent,
       cameraAvailable: false,
-      profileStore: MemoryProfileStore(const UserProfile(name: 'Alice')),
+      profileStore: MemoryProfileStore(
+        const UserProfile(name: 'Alice', onboarded: true),
+      ),
+      nearbyRadio: FakeRadio(FakeAir(), 'alice'),
       shareText: (text) async => shared.add(text),
     );
     await services.init();
@@ -374,10 +330,12 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.byKey(const Key('share-crew')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('share-crew')));
     await tester.pumpAndSettle();
     expect(shared.single, contains('3 Squat'));
-    expect(find.text('Shared with your crew'), findsOneWidget);
+    expect(find.text('Sent to your crew'), findsOneWidget);
 
     final friend = Crew(MemoryCrewStore());
     await friend.load();
@@ -385,4 +343,278 @@ void main() {
     expect(friend.feed.single.reps, 3);
     expect(friend.feed.single.name, 'Alice');
   });
+
+  group('Nearby protocol', () {
+    test('pages and inbox frames round-trip any size', () {
+      for (final size in [0, 1, 17, 180, 1000, 4097]) {
+        final bundle = Uint8List.fromList(
+          List.generate(size, (i) => i * 7 % 256),
+        );
+        // Pages, as a client reads them.
+        final pulled = BytesBuilder();
+        var total = -1;
+        for (var i = 0; total < 0 || pulled.length < total; i++) {
+          final page = NearbyProtocol.page(bundle, i, 64);
+          total = ByteData.sublistView(page).getUint32(0);
+          pulled.add(page.sublist(NearbyProtocol.pageHeader));
+          if (total == 0) break;
+        }
+        expect(pulled.takeBytes(), bundle, reason: 'pages, size $size');
+        // Frames, as a server reassembles them (out of order).
+        final frames = NearbyProtocol.inboxFrames(bundle, 61).reversed.toList();
+        final assembler = InboxAssembler();
+        Uint8List? done;
+        for (final f in frames) {
+          expect(f.length, lessThanOrEqualTo(61));
+          done = assembler.add(f) ?? done;
+        }
+        expect(done, bundle, reason: 'frames, size $size');
+      }
+    });
+
+    test('bundles survive gzip and reject junk', () {
+      final items = [
+        {'t': 'card', 'id': 'abc', 'n': 'Zoë'},
+        {'t': 'workout', 'id': 'abc', 'e': 'squat', 'at': 1, 'r': 9},
+      ];
+      final bytes = NearbyProtocol.encodeBundle(items);
+      expect(NearbyProtocol.decodeBundle(bytes), items);
+      expect(
+        () => NearbyProtocol.decodeBundle(Uint8List.fromList([1, 2, 3])),
+        throwsFormatException,
+      );
+      expect(
+        NearbyProtocol.parsePageRequest(Uint8List.fromList([9, 0, 0, 0, 64])),
+        isNull,
+      );
+      expect(
+        NearbyProtocol.parsePageRequest(NearbyProtocol.pageRequest(3, 180)),
+        (3, 180),
+      );
+    });
+
+    test('malformed inbox frames are ignored', () {
+      final a = InboxAssembler();
+      expect(a.add(Uint8List(3)), isNull);
+      final bad = Uint8List(12);
+      ByteData.sublistView(bad)
+        ..setUint32(0, 100) // offset beyond total
+        ..setUint32(4, 10);
+      expect(a.add(bad), isNull);
+    });
+  });
+
+  test('two phones in the same room sync both ways', () async {
+    final air = FakeAir();
+    final now = DateTime.now();
+    AppServices phone(String id, String name, List<WorkoutRecord> history) =>
+        AppServices(
+          history: MemoryHistoryStore(history),
+          createVoice: VoiceCoach.silent,
+          cameraAvailable: false,
+          profileStore: MemoryProfileStore(
+            UserProfile(name: name, onboarded: true),
+          ),
+          nearbyRadio: FakeRadio(air, id),
+        );
+    final alice = phone('alice', 'Alice', [
+      rec(ExerciseKind.squat, now, reps: 25),
+    ]);
+    final bob = phone('bob', 'Bob', [
+      rec(ExerciseKind.squat, now.add(const Duration(minutes: 2)), reps: 31),
+    ]);
+    await alice.init();
+    await bob.init();
+    final duel = await alice.crew.createChallenge(
+      title: 'Squat duel',
+      kind: CrewChallengeKind.duel,
+      metric: CrewMetric.bestSet,
+      exercise: ExerciseKind.squat,
+      creatorName: 'Alice',
+      now: now.subtract(const Duration(minutes: 1)),
+    );
+
+    await alice.nearby.start();
+    await bob.nearby.start();
+    expect(alice.nearby.state, NearbyState.searching);
+
+    // Alice's phone finds Bob's and syncs over one connection.
+    expect(await alice.nearby.syncWith('bob'), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    // Bob now knows Alice, her workout and the duel she started.
+    expect(bob.crew.members.single.name, 'Alice');
+    expect(bob.crew.feed.single.reps, 25);
+    expect(bob.crew.lastMetNearby(alice.crew.myId), isNotNull);
+    final bobsDuel = bob.crew.challenges().single;
+    expect(bobsDuel.id, duel.id);
+    // ...and Alice knows Bob, with his score in her duel.
+    expect(alice.crew.members.single.name, 'Bob');
+    expect(alice.nearby.friends.single.name, 'Bob');
+
+    // Bob's phone syncs back later: his live duel score reaches Alice.
+    expect(await bob.nearby.syncWith('alice'), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    final standings = alice.crew.standings(
+      duel,
+      myName: 'Alice',
+      myRecords: await alice.history.load(),
+    );
+    expect(standings.map((s) => (s.name, s.value)), [
+      ('Bob', 31),
+      ('Alice', 25),
+    ]);
+
+    await alice.nearby.stop();
+    await bob.nearby.stop();
+    expect(alice.nearby.state, NearbyState.off);
+  });
+
+  test('a failed link is retried later, not hammered', () async {
+    final air = FakeAir();
+    final services = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+      cameraAvailable: false,
+      nearbyRadio: FakeRadio(air, 'me'),
+    );
+    await services.init();
+    await services.nearby.start();
+    // Nobody is serving under this id: the connection fails.
+    expect(await services.nearby.syncWith('ghost'), isFalse);
+    await services.nearby.stop();
+  });
+
+  testWidgets('Nearby asks for Bluetooth, then syncs with a friend', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    final air = FakeAir();
+    final permissions = FakePermissions();
+    final services = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+      cameraAvailable: false,
+      profileStore: MemoryProfileStore(
+        const UserProfile(name: 'Alice', onboarded: true),
+      ),
+      permissions: permissions,
+      nearbyRadio: FakeRadio(air, 'alice'),
+    );
+    final friend = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+      cameraAvailable: false,
+      profileStore: MemoryProfileStore(
+        const UserProfile(name: 'Bob', onboarded: true),
+      ),
+      nearbyRadio: FakeRadio(air, 'bob'),
+    );
+    await tester.runAsync(() async {
+      await services.init();
+      await friend.init();
+      await friend.nearby.start();
+    });
+    await tester.pumpWidget(RepUpApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Crew'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('nearby-start')));
+    await tester.pumpAndSettle();
+    expect(find.text('Your crew,\nin the room.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('permission-allow')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(permissions.requested, [AppPermission.bluetooth]);
+    expect(find.text('Looking nearby…'), findsOneWidget);
+
+    // Bob's phone comes into range.
+    await tester.runAsync(() async {
+      (services.nearbyRadio! as FakeRadio).discover('bob');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Synced with Bob'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('nearby-stop')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Friends in the room.'), findsOneWidget);
+    await tester.runAsync(friend.nearby.stop);
+  });
+}
+
+/// Phones in the same room: radios find each other by id.
+class FakeAir {
+  final radios = <String, FakeRadio>{};
+}
+
+class FakeRadio implements NearbyRadio {
+  FakeRadio(this.air, this.id);
+  final FakeAir air;
+  final String id;
+  NearbyServer? server;
+  void Function(String)? _onPeer;
+
+  @override
+  Future<void> startServing(NearbyServer server) async {
+    this.server = server;
+    air.radios[id] = this;
+  }
+
+  @override
+  Future<void> stopServing() async {
+    server = null;
+    air.radios.remove(id);
+  }
+
+  @override
+  Future<void> startScanning(void Function(String peerId) onPeer) async =>
+      _onPeer = onPeer;
+
+  @override
+  Future<void> stopScanning() async => _onPeer = null;
+
+  void discover(String peerId) => _onPeer?.call(peerId);
+
+  @override
+  Future<NearbyLink> connect(String peerId) async {
+    final other = air.radios[peerId]?.server;
+    if (other == null) throw StateError('no such phone');
+    return _FakeLink(id, other);
+  }
+}
+
+class _FakeLink implements NearbyLink {
+  _FakeLink(this.client, this.server);
+  final String client;
+  final NearbyServer server;
+
+  // A small MTU, so bundles take several pages and frames.
+  @override
+  int get maxWrite => 61;
+  @override
+  int get maxRead => 59;
+
+  @override
+  Future<void> write(String characteristic, Uint8List value) async {
+    if (!server.onWrite(client, characteristic, value)) {
+      throw StateError('rejected');
+    }
+  }
+
+  @override
+  Future<Uint8List> read(String characteristic) async =>
+      server.onRead(client, characteristic) ?? Uint8List(0);
+
+  @override
+  Future<void> close() async {}
 }

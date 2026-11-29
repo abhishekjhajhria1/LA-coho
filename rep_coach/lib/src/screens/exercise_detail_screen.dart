@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../rust/api/types.dart';
 import '../services/heart_rate.dart';
+import '../services/permissions.dart';
+import '../ui/permission_gate.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_plan.dart';
 import 'workout_screen.dart';
+import '../ui/luxe.dart';
 
 /// How-to guide, camera setup advice and workout configuration.
 class ExerciseDetailScreen extends StatefulWidget {
@@ -19,7 +22,7 @@ class ExerciseDetailScreen extends StatefulWidget {
 
 class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   late WorkoutPlan _plan = WorkoutPlan(target: widget.info.defaultTarget);
-  bool _voice = true;
+  late bool _voice = Services.of(context).user.profile.voiceCoach;
   TargetSuggestion? _suggestion;
   bool _suggestionLoaded = false;
 
@@ -35,8 +38,11 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     });
   }
 
-  void _start({required bool demo}) {
-    Navigator.of(context).push(
+  Future<void> _start({required bool demo}) async {
+    // Ask for the camera when it's needed, with a reason.
+    if (!demo && !await ensurePermission(context, AppPermission.camera)) return;
+    if (!mounted) return;
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => WorkoutScreen(
           info: widget.info,
@@ -58,29 +64,42 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     ValueChanged<int> onChanged, {
     Key? valueKey,
   }) {
-    return Row(
-      children: [
-        Expanded(child: Text(label)),
-        IconButton.filledTonal(
-          tooltip: 'Decrease $label',
-          onPressed: value - step >= min ? () => onChanged(value - step) : null,
-          icon: const Icon(Icons.remove),
-        ),
-        SizedBox(
-          width: 84,
-          child: Text(
-            '$value$unit',
-            key: valueKey,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+    Widget button(IconData icon, String tip, VoidCallback? onTap) => IconButton(
+      tooltip: tip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        side: const BorderSide(color: Luxe.line),
+        foregroundColor: Luxe.ivory,
+        disabledForegroundColor: Luxe.ash,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(child: Eyebrow(label)),
+          button(
+            Icons.remove_rounded,
+            'Decrease $label',
+            value - step >= min ? () => onChanged(value - step) : null,
           ),
-        ),
-        IconButton.filledTonal(
-          tooltip: 'Increase $label',
-          onPressed: value + step <= max ? () => onChanged(value + step) : null,
-          icon: const Icon(Icons.add),
-        ),
-      ],
+          SizedBox(
+            width: 92,
+            child: Text(
+              '$value$unit',
+              key: valueKey,
+              textAlign: TextAlign.center,
+              style: Luxe.display(34).copyWith(fontFeatures: Luxe.tabular),
+            ),
+          ),
+          button(
+            Icons.add_rounded,
+            'Increase $label',
+            value + step <= max ? () => onChanged(value + step) : null,
+          ),
+        ],
+      ),
     );
   }
 
@@ -92,27 +111,22 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!info.isTimed)
-          SegmentedButton<WorkoutMode>(
-            segments: const [
-              ButtonSegment(
-                value: WorkoutMode.target,
-                label: Text('Sets'),
-                icon: Icon(Icons.flag_outlined),
-              ),
-              ButtonSegment(
-                value: WorkoutMode.amrap,
-                label: Text('AMRAP'),
-                icon: Icon(Icons.timer_outlined),
-              ),
-              ButtonSegment(
-                value: WorkoutMode.tabata,
-                label: Text('Tabata'),
-                icon: Icon(Icons.repeat),
-              ),
+          Row(
+            children: [
+              for (final (mode, name) in const [
+                (WorkoutMode.target, 'Sets'),
+                (WorkoutMode.amrap, 'AMRAP'),
+                (WorkoutMode.tabata, 'Tabata'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LuxeChoice(
+                    label: name,
+                    selected: p.mode == mode,
+                    onTap: () => setState(() => _plan = p.copyWith(mode: mode)),
+                  ),
+                ),
             ],
-            selected: {p.mode},
-            onSelectionChanged: (s) =>
-                setState(() => _plan = p.copyWith(mode: s.first)),
           ),
         const SizedBox(height: 12),
         switch (p.mode) {
@@ -152,16 +166,20 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           WorkoutMode.amrap => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('As many reps as possible in:'),
-              const SizedBox(height: 8),
+              const Text(
+                'As many reps as possible in:',
+                style: TextStyle(color: Luxe.stone),
+              ),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final s in const [30, 60, 120, 180, 300])
-                    ChoiceChip(
-                      label: Text(s < 60 ? '${s}s' : '${s ~/ 60} min'),
+                    LuxeChoice(
+                      label: s < 60 ? '${s}s' : '${s ~/ 60} min',
                       selected: p.timeCapSeconds == s,
-                      onSelected: (_) =>
+                      onTap: () =>
                           setState(() => _plan = p.copyWith(timeCapSeconds: s)),
                     ),
                 ],
@@ -171,16 +189,17 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           WorkoutMode.tabata => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Intervals'),
-              const SizedBox(height: 8),
+              const Eyebrow('Intervals'),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final (w, r) in const [(20, 10), (30, 15), (40, 20)])
-                    ChoiceChip(
-                      label: Text('$w on / $r off'),
+                    LuxeChoice(
+                      label: '$w on · $r off',
                       selected: p.workSeconds == w && p.roundRestSeconds == r,
-                      onSelected: (_) => setState(
+                      onTap: () => setState(
                         () => _plan = p.copyWith(
                           workSeconds: w,
                           roundRestSeconds: r,
@@ -201,11 +220,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             ],
           ),
         },
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         Text(
           p.describe(info),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white60),
+          style: const TextStyle(color: Luxe.stone, fontSize: 13),
         ),
       ],
     );
@@ -214,97 +232,167 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final info = widget.info;
-    final color = exerciseColor(info.kind);
-    final theme = Theme.of(context);
     final services = Services.of(context);
     final hrConnected = services.heartRate.connection == HrConnection.connected;
     final s = _suggestion;
 
     return Scaffold(
-      appBar: AppBar(title: Text(info.name)),
+      appBar: AppBar(),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: const EdgeInsets.only(bottom: 40),
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: color.withValues(alpha: 0.18),
-                child: Icon(exerciseIcon(info.kind), color: color, size: 34),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(info.tagline, style: theme.textTheme.titleMedium),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final m in info.muscles)
-                Chip(
-                  label: Text(m),
-                  visualDensity: VisualDensity.compact,
-                  side: BorderSide(color: color.withValues(alpha: 0.5)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Luxe.gutter, 8, Luxe.gutter, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Emblem(exerciseIcon(info.kind), size: 56, color: Luxe.gold),
+                const SizedBox(height: 22),
+                Text(info.name, style: Luxe.display(48, height: 1.0)),
+                const SizedBox(height: 12),
+                Text(
+                  info.tagline,
+                  style: const TextStyle(
+                    color: Luxe.stone,
+                    fontSize: 16,
+                    height: 1.45,
+                  ),
                 ),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  info.muscles.join('  ·  ').toUpperCase(),
+                  style: Luxe.eyebrow.copyWith(color: Luxe.ash, fontSize: 10),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
           if (s != null &&
               s.target != _plan.target &&
               _plan.mode == WorkoutMode.target)
-            _Section(
-              icon: Icons.auto_graph,
-              title:
-                  'Coach suggests ${s.target}${info.isTimed ? ' s' : ' reps'}',
-              color: color,
-              child: Row(
-                children: [
-                  Expanded(child: Text(s.reason)),
-                  TextButton(
-                    onPressed: () => setState(
-                      () => _plan = _plan.copyWith(target: s.target),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Luxe.gutter,
+                24,
+                Luxe.gutter,
+                0,
+              ),
+              child: LuxeCard(
+                borderColor: Luxe.goldDim,
+                onTap: () =>
+                    setState(() => _plan = _plan.copyWith(target: s.target)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Eyebrow('Coach suggests', color: Luxe.gold),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${s.target}${info.isTimed ? ' seconds' : ' reps'}',
+                            style: Luxe.display(26),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            s.reason,
+                            style: const TextStyle(
+                              color: Luxe.stone,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: const Text('Use'),
-                  ),
-                ],
+                    const Text(
+                      'Use',
+                      style: TextStyle(
+                        color: Luxe.gold,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          _Section(
-            icon: Icons.videocam_outlined,
-            title: 'Camera setup · ${cameraViewLabel(info.cameraView)}',
-            color: color,
-            child: Text(info.cameraTip),
+          const SectionTitle('Your session'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: _planEditor(),
+          ),
+          const SizedBox(height: 8),
+          LuxeRow(
+            title: 'Voice coach',
+            subtitle: 'Counts reps and calls out form fixes',
+            trailing: Switch(
+              value: _voice,
+              onChanged: (v) => setState(() => _voice = v),
+            ),
+          ),
+          LuxeRow(
+            leading: hrConnected
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            title: hrConnected
+                ? 'Heart rate: ${services.heartRate.deviceName}'
+                : 'No heart-rate sensor',
+            subtitle: hrConnected
+                ? 'Live BPM, zones and accurate calories'
+                : 'Pair a strap or watch under You for live BPM',
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (services.cameraAvailable) ...[
+                  FilledButton(
+                    onPressed: () => _start(demo: false),
+                    child: const Text('Start workout'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                OutlinedButton(
+                  onPressed: () => _start(demo: true),
+                  child: const Text('Watch a demo'),
+                ),
+              ],
+            ),
           ),
           _Section(
-            icon: Icons.format_list_numbered,
+            title: 'Camera setup · ${cameraViewLabel(info.cameraView)}',
+            child: Text(
+              info.cameraTip,
+              style: const TextStyle(color: Luxe.stone, height: 1.5),
+            ),
+          ),
+          _Section(
             title: 'How to do it',
-            color: color,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final (i, step) in info.steps.indexed)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.only(bottom: 14),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CircleAvatar(
-                          radius: 11,
-                          backgroundColor: color,
+                        SizedBox(
+                          width: 34,
                           child: Text(
                             '${i + 1}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black,
-                              fontWeight: FontWeight.w700,
+                            style: Luxe.display(24, color: Luxe.gold),
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              step,
+                              style: const TextStyle(height: 1.45),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(step)),
                       ],
                     ),
                   ),
@@ -312,70 +400,27 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             ),
           ),
           _Section(
-            icon: Icons.lightbulb_outline,
             title: 'Coach tips',
-            color: color,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final tip in info.tips)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Text('•  $tip'),
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      tip,
+                      style: const TextStyle(color: Luxe.stone, height: 1.45),
+                    ),
                   ),
               ],
             ),
           ),
-          _Section(
-            icon: Icons.tune,
-            title: 'Your workout',
-            color: color,
-            child: _planEditor(),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.record_voice_over_outlined),
-            title: const Text('Voice coach'),
-            subtitle: const Text('Counts reps and calls out form fixes'),
-            value: _voice,
-            onChanged: (v) => setState(() => _voice = v),
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              hrConnected ? Icons.favorite : Icons.favorite_border,
-              color: hrConnected ? Colors.redAccent : null,
+          const Padding(
+            padding: EdgeInsets.fromLTRB(Luxe.gutter, 24, Luxe.gutter, 0),
+            child: Text(
+              'Pose detection runs entirely on your phone. Nothing is recorded or uploaded.',
+              style: TextStyle(color: Luxe.ash, fontSize: 12),
             ),
-            title: Text(
-              hrConnected
-                  ? 'Heart rate: ${services.heartRate.deviceName}'
-                  : 'No heart-rate sensor',
-            ),
-            subtitle: Text(
-              hrConnected
-                  ? 'Live BPM, zones and accurate calories'
-                  : 'Pair a chest strap or watch in Profile for live BPM',
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (services.cameraAvailable)
-            FilledButton.icon(
-              onPressed: () => _start(demo: false),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Start workout'),
-              style: FilledButton.styleFrom(backgroundColor: color),
-            ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => _start(demo: true),
-            icon: const Icon(Icons.smart_toy_outlined),
-            label: const Text('Watch a demo'),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Pose detection runs entirely on your phone. No video is recorded or uploaded.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54),
           ),
         ],
       ),
@@ -384,49 +429,22 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({
-    required this.icon,
-    required this.title,
-    required this.color,
-    required this.child,
-  });
+  const _Section({required this.title, required this.child});
 
-  final IconData icon;
   final String title;
-  final Color color;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF161C22),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          child,
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(title),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+          child: child,
+        ),
+      ],
     );
   }
 }

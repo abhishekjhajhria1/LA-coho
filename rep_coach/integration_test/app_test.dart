@@ -6,6 +6,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:rep_coach/src/app.dart';
 import 'package:rep_coach/src/rust/frb_generated.dart';
 import 'package:rep_coach/src/services/history_store.dart';
+import 'package:rep_coach/src/services/profile_store.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
 import 'package:rep_coach/src/widgets/rep_ring.dart';
 
@@ -19,6 +20,7 @@ void main() {
         services: AppServices(
           history: MemoryHistoryStore(),
           createVoice: VoiceCoach.silent,
+          profileStore: MemoryProfileStore(const UserProfile(onboarded: true)),
         ),
       ),
     );

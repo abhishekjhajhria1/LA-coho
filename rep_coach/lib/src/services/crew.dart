@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../rust/api/types.dart';
 import 'history_store.dart';
-import 'social_api.dart';
 
 /// "Crew" is the serverless side of the community. Friends swap short share
 /// codes over any messenger (WhatsApp, SMS, AirDrop…) and everything else
@@ -395,10 +394,11 @@ class Crew extends ChangeNotifier {
 
   /// challengeId → memberId → latest result.
   final Map<String, Map<String, CrewResult>> _results = {};
-  final List<Map<String, Object?>> _pending = [];
+
+  /// memberId → last time we synced with them in person.
+  final Map<String, DateTime> _metNearby = {};
 
   static const maxFeed = 150;
-  static const maxPending = 50;
 
   /// A random id for this phone, so friends can tell people apart.
   String get myId => _myId;
@@ -418,7 +418,8 @@ class Crew extends ChangeNotifier {
     });
   }
 
-  int get pendingPostCount => _pending.length;
+  /// When we last synced with [memberId] in person, if ever.
+  DateTime? lastMetNearby(String memberId) => _metNearby[memberId];
 
   Future<void> load() async {
     final raw = await _store.read();
@@ -433,7 +434,7 @@ class Crew extends ChangeNotifier {
     _feed.clear();
     _challenges.clear();
     _results.clear();
-    _pending.clear();
+    _metNearby.clear();
     for (final j in _maps(data['members'])) {
       final m = CrewMember.fromJson(j);
       if (m != null) _members[m.id] = m;
@@ -450,7 +451,16 @@ class Crew extends ChangeNotifier {
       final r = CrewResult.fromJson(j);
       if (r != null) (_results[r.challengeId] ??= {})[r.memberId] = r;
     }
-    _pending.addAll(_maps(data['pending']));
+    final met = data['met'];
+    if (met is Map) {
+      for (final e in met.entries) {
+        if (e.key is String && e.value is num) {
+          _metNearby[e.key as String] = DateTime.fromMillisecondsSinceEpoch(
+            (e.value as num).toInt(),
+          );
+        }
+      }
+    }
     if (raw == null) await _save();
     notifyListeners();
   }
@@ -481,7 +491,10 @@ class Crew extends ChangeNotifier {
           for (final byMember in _results.values)
             for (final r in byMember.values) r.toJson(),
         ],
-        'pending': _pending,
+        'met': {
+          for (final e in _metNearby.entries)
+            e.key: e.value.millisecondsSinceEpoch,
+        },
       }),
     );
   }
@@ -586,9 +599,18 @@ class Crew extends ChangeNotifier {
   );
 
   /// Imports every share code found in [text].
-  Future<CrewImport> importText(String text) async {
+  Future<CrewImport> importText(String text) =>
+      importPayloads(CrewCodec.decodeAll(text));
+
+  /// Imports decoded payloads: from share codes, or from a phone nearby
+  /// ([nearby] true), which also records when you met.
+  Future<CrewImport> importPayloads(
+    List<Map<String, Object?>> payloads, {
+    bool nearby = false,
+    DateTime? now,
+  }) async {
     final messages = <String>[];
-    for (final j in CrewCodec.decodeAll(text)) {
+    for (final j in payloads) {
       switch (j['t']) {
         case 'card':
           final m = CrewMember.fromJson(j);
@@ -601,9 +623,12 @@ class Crew extends ChangeNotifier {
           if (old == null || !m.updatedAt.isBefore(old.updatedAt)) {
             _members[m.id] = m;
           }
+          if (nearby) _metNearby[m.id] = now ?? DateTime.now();
           messages.add(
             old == null
-                ? '${m.name} joined your crew 🤝'
+                ? '${m.name} joined your crew'
+                : nearby
+                ? 'Synced with ${m.name}'
                 : 'Updated ${m.name}\'s stats',
           );
         case 'workout':
@@ -639,8 +664,8 @@ class Crew extends ChangeNotifier {
             !isNew
                 ? 'You\'re already in "${c.title}"'
                 : c.kind == CrewChallengeKind.duel
-                ? '${c.creatorName} challenged you to a duel ⚔️'
-                : 'Joined "${c.title}" 🏁',
+                ? '${c.creatorName} challenged you to a duel'
+                : 'Joined "${c.title}"',
           );
         case 'result':
           final r = CrewResult.fromJson(j);
@@ -663,7 +688,66 @@ class Crew extends ChangeNotifier {
     return CrewImport(messages);
   }
 
+  /// What this phone shares with a friend's phone nearby: a fresh crew card,
+  /// recent workouts (if [includeWorkouts]), the challenges you're in and your
+  /// live score in each. Other people's data is never passed on.
+  List<Map<String, Object?>> nearbyBundle({
+    required String name,
+    required List<WorkoutRecord> records,
+    ProgressReport? report,
+    bool includeWorkouts = true,
+    DateTime? now,
+  }) {
+    final t = now ?? DateTime.now();
+    final card = CrewCodec.decodeAll(
+      cardCode(name: name, report: report, now: t),
+    );
+    final recent = !includeWorkouts
+        ? const <WorkoutRecord>[]
+        : (records.where((r) => t.difference(r.timestamp).inDays < 14).toList()
+                ..sort((a, b) => b.timestamp.compareTo(a.timestamp)))
+              .take(40);
+    return [
+      ...card,
+      for (final r in recent)
+        CrewWorkout(
+          memberId: _myId,
+          name: name,
+          exercise: r.exercise,
+          at: r.timestamp,
+          reps: r.reps,
+          holdMs: r.holdMs,
+          quality: r.averageQuality,
+          durationMs: r.durationMs,
+          calories: r.calories,
+        ).toJson(),
+      for (final c in _challenges.values)
+        if (c.isActive(t) || t.difference(c.end).inDays < 2) ...[
+          c.toJson(),
+          CrewResult(
+            challengeId: c.id,
+            memberId: _myId,
+            name: name,
+            value: challengeValue(c, records),
+            at: t,
+          ).toJson(),
+        ],
+    ];
+  }
+
+  /// Deletes the whole crew from this phone and starts a new identity.
+  Future<void> erase() async {
+    _members.clear();
+    _feed.clear();
+    _challenges.clear();
+    _results.clear();
+    _metNearby.clear();
+    _myId = _newId();
+    await _changed();
+  }
+
   Future<void> removeMember(String id) async {
+    _metNearby.remove(id);
     _members.remove(id);
     _feed.removeWhere((_, w) => w.memberId == id);
     for (final byMember in _results.values) {
@@ -737,39 +821,5 @@ class Crew extends ChangeNotifier {
           ),
     ];
     return rows..sort((a, b) => b.value.compareTo(a.value));
-  }
-
-  // ── Offline community posts ────────────────────────────────────────────
-
-  /// Keeps a community post that failed for lack of a connection.
-  Future<void> queuePost(ActivityDraft draft) async {
-    _pending.add(draft.toJson());
-    while (_pending.length > maxPending) {
-      _pending.removeAt(0);
-    }
-    await _changed();
-  }
-
-  /// Posts queued drafts in order. Stops at the first network failure and
-  /// drops drafts the server rejects. Returns how many were posted.
-  Future<int> flushPending(SocialApi api) async {
-    if (_pending.isEmpty) return 0;
-    var posted = 0;
-    while (_pending.isNotEmpty) {
-      final draft = ActivityDraft.fromJson(_pending.first);
-      if (draft != null) {
-        try {
-          await api.post(draft);
-          posted++;
-        } on ApiException catch (e) {
-          if (e.status == 0 || e.status == 401 || e.status >= 500) break;
-        } catch (_) {
-          break;
-        }
-      }
-      _pending.removeAt(0);
-    }
-    await _changed();
-    return posted;
   }
 }

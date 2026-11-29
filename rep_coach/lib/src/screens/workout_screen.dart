@@ -17,6 +17,7 @@ import '../widgets/skeleton_painter.dart';
 import '../workout/workout_controller.dart';
 import '../workout/workout_plan.dart';
 import 'summary_screen.dart';
+import '../ui/luxe.dart';
 
 /// Live workout: camera preview, skeleton overlay, rep counter, timeline
 /// (countdown, sets, rest, AMRAP clock, Tabata rounds), heart rate and coach.
@@ -87,7 +88,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       source: source,
       voice: voice,
       heartRate: hr,
-      profile: services.social.profile,
+      profile: services.user.profile,
     );
     controller.addListener(_onUpdate);
     _controller = controller;
@@ -244,7 +245,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           Row(
             children: [
               _RoundButton(
-                icon: Icons.close,
+                icon: Icons.close_rounded,
                 tooltip: 'End workout',
                 onPressed: _finishing ? null : _finish,
               ),
@@ -255,12 +256,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   children: [
                     Text(
                       info.name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        shadows: [Shadow(blurRadius: 6)],
-                      ),
+                      style: Luxe.display(26)
+                          .copyWith(shadows: const [Shadow(blurRadius: 8)]),
                     ),
                     Text(
                       [
@@ -268,10 +265,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         if (plan.mode == WorkoutMode.target && plan.sets > 1)
                           'Set ${(c.block + 1).clamp(1, plan.sets)} of ${plan.sets}',
                         if (_demo) 'DEMO',
-                      ].join(' · '),
-                      style: TextStyle(
-                        color: _demo ? Colors.amberAccent : Colors.white70,
-                        fontSize: 12,
+                      ].join(' · ').toUpperCase(),
+                      style: Luxe.eyebrow.copyWith(
+                        color: _demo ? Luxe.gold : Luxe.stone,
+                        fontSize: 10,
+                        shadows: const [Shadow(blurRadius: 6)],
                       ),
                     ),
                   ],
@@ -280,12 +278,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               if (c.bpm != null) ...[
                 _HrPill(
                   bpm: c.bpm!,
-                  maxHr: Services.of(context).social.profile.maxHr,
+                  maxHr: Services.of(context).user.profile.maxHr,
                 ),
                 const SizedBox(width: 8),
               ],
               _RoundButton(
-                icon: c.voice.enabled ? Icons.volume_up : Icons.volume_off,
+                icon: c.voice.enabled
+                    ? Icons.volume_up_outlined
+                    : Icons.volume_off_outlined,
                 tooltip: c.voice.enabled ? 'Mute coach' : 'Unmute coach',
                 onPressed: () => setState(() {
                   c.voice.enabled = !c.voice.enabled;
@@ -329,11 +329,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ],
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          FilledButton(
             onPressed: _finishing ? null : _finish,
-            icon: const Icon(Icons.stop_rounded),
-            label: Text(widget.returnResult ? 'Next' : 'Finish'),
-            style: FilledButton.styleFrom(backgroundColor: color),
+            child: Text(widget.returnResult ? 'Next' : 'Finish'),
           ),
         ],
       ),
@@ -354,20 +352,21 @@ class _HrPill extends StatelessWidget {
       key: const Key('hr-pill'),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color, width: 2),
+        color: Luxe.ink.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(color: color.withValues(alpha: 0.8)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.favorite, color: color, size: 16),
+          Icon(Icons.favorite_rounded, color: color, size: 14),
           const SizedBox(width: 4),
           Text(
             '$bpm',
             style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
+              color: Luxe.ivory,
+              fontWeight: FontWeight.w600,
+              fontFeatures: Luxe.tabular,
             ),
           ),
           Text(
@@ -399,33 +398,24 @@ class _BigOverlay extends StatelessWidget {
     return Positioned.fill(
       child: IgnorePointer(
         child: ColoredBox(
-          color: Colors.black54,
+          color: Luxe.ink.withValues(alpha: 0.72),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    letterSpacing: 4,
-                    fontSize: 16,
-                  ),
-                ),
+                Eyebrow(title, color: Luxe.gold),
+                const SizedBox(height: 12),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 96,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: Luxe.display(132).copyWith(fontFeatures: Luxe.tabular),
                 ),
+                const SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Text(
                     subtitle,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
+                    style: const TextStyle(color: Luxe.stone),
                   ),
                 ),
               ],
@@ -449,8 +439,9 @@ class _LiveInfo extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(16),
+        color: Luxe.ink.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(Luxe.radiusSmall),
+        border: Border.all(color: Luxe.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,46 +449,45 @@ class _LiveInfo extends StatelessWidget {
         children: [
           Text(
             fb == null ? 'Starting…' : phaseLabel(fb.phase),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Luxe.display(20),
           ),
           const SizedBox(height: 6),
           if (rep != null) ...[
             Row(
               children: [
-                Icon(
-                  Icons.star_rounded,
-                  color: qualityColor(rep.quality.toDouble()),
-                  size: 18,
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: qualityColor(rep.quality.toDouble()),
+                    shape: BoxShape.circle,
+                  ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    'Rep ${rep.repNumber}: ${rep.quality}% form',
+                    'Rep ${rep.repNumber} · form ${rep.quality}',
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70),
+                    style: const TextStyle(color: Luxe.stone),
                   ),
                 ),
               ],
             ),
             Text(
               '↓ ${formatSeconds(rep.outMs)}  ↑ ${formatSeconds(rep.returnMs)}  · ${rep.rangePct}% range',
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+              style: const TextStyle(color: Luxe.stone, fontSize: 12),
             ),
           ] else
             Text(
               controller.info.isTimed
                   ? 'Timer runs while your form is good'
                   : 'Reps appear here as you go',
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+              style: const TextStyle(color: Luxe.stone, fontSize: 12),
             ),
           const SizedBox(height: 4),
           Text(
             'Time ${formatClock(controller.elapsedMs)}',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: const TextStyle(color: Luxe.stone, fontSize: 12),
           ),
         ],
       ),
@@ -520,10 +510,23 @@ class _StatusChip extends StatelessWidget {
       ),
       TrackingState.tracking => (Icons.check, 'Tracking'),
     };
-    return Chip(
-      avatar: Icon(icon, size: 18),
-      label: Text(text),
-      backgroundColor: Colors.black87,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Luxe.ink.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(color: Luxe.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Luxe.gold),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(text, style: const TextStyle(color: Luxe.ivory)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -545,19 +548,17 @@ class _Celebration extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xEE10351F),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF52C41A), width: 2),
+        color: Luxe.ink.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(Luxe.radius),
+        border: Border.all(color: Luxe.goldDim),
       ),
       child: Column(
         children: [
+          const Eyebrow('Complete', color: Luxe.gold),
+          const SizedBox(height: 10),
           Text(
-            timed ? 'Target time reached!' : 'Set complete!',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-            ),
+            timed ? 'Target time reached.' : 'Set complete.',
+            style: Luxe.display(30),
           ),
           const SizedBox(height: 12),
           Row(
@@ -601,8 +602,9 @@ class _RoundButton extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon),
       style: IconButton.styleFrom(
-        backgroundColor: Colors.black54,
-        foregroundColor: Colors.white,
+        backgroundColor: Luxe.ink.withValues(alpha: 0.62),
+        foregroundColor: Luxe.ivory,
+        side: const BorderSide(color: Luxe.line),
       ),
     );
   }
@@ -624,13 +626,13 @@ class _ErrorView extends StatelessWidget {
             const Icon(
               Icons.no_photography_outlined,
               size: 64,
-              color: Colors.white54,
+              color: Luxe.stone,
             ),
             const SizedBox(height: 16),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 17),
+              style: Luxe.display(24, height: 1.2),
             ),
             const SizedBox(height: 24),
             FilledButton(

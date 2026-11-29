@@ -5,226 +5,320 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../rust/api/types.dart';
 import '../services/heart_rate.dart';
-import '../services/social_api.dart';
-import 'community/community_widgets.dart';
+import '../services/permissions.dart';
+import '../services/profile_store.dart';
+import '../ui/luxe.dart';
+import '../ui/permission_gate.dart';
 
-/// Profile tab: personal details, wearables, health sync and account.
-class ProfileScreen extends StatelessWidget {
+/// The "You" tab: details, coaching, sensors, health, permissions and
+/// privacy.
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen>
+    with WidgetsBindingObserver {
+  final _access = <AppPermission, Access>{};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshAccess();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from Settings: show what changed.
+    if (state == AppLifecycleState.resumed) _refreshAccess();
+  }
+
+  Future<void> _refreshAccess() async {
+    final permissions = Services.of(context).permissions;
+    for (final p in AppPermission.values) {
+      final a = await permissions.status(p);
+      if (!mounted) return;
+      setState(() => _access[p] = a);
+    }
+  }
+
+  Future<void> _update(UserProfile p) => Services.of(context).user.update(p);
+
+  Future<void> _erase() async {
+    final services = Services.of(context);
+    final ok = await showLuxeSheet<bool>(
+      context,
+      title: 'Erase everything?',
+      message:
+          'Your workouts, progress, badges and crew are deleted from this phone. '
+          'There is no copy anywhere else, so this cannot be undone.',
+      children: [
+        Builder(
+          builder: (sheet) => FilledButton(
+            key: const Key('erase-confirm'),
+            style: FilledButton.styleFrom(backgroundColor: Luxe.ember),
+            onPressed: () => Navigator.pop(sheet, true),
+            child: const Text('Erase all data'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Builder(
+          builder: (sheet) => TextButton(
+            onPressed: () => Navigator.pop(sheet, false),
+            child: const Text(
+              'Keep my data',
+              style: TextStyle(color: Luxe.stone),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (ok != true) return;
+    await services.history.clear();
+    await services.crew.erase();
+    await services.user.update(const UserProfile(onboarded: true));
+    if (mounted) showLuxeToast(context, 'Everything has been erased.');
+  }
 
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    final social = services.social;
+    final user = services.user;
+    final iOS = Theme.of(context).platform == TargetPlatform.iOS;
     return SafeArea(
+      bottom: false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([social, services.heartRate]),
+        listenable: Listenable.merge([user, services.heartRate]),
         builder: (context, _) {
-          final p = social.profile;
+          final p = user.profile;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.only(bottom: 48),
             children: [
-              const Text(
-                'Profile',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+              PageHeader(
+                eyebrow: 'You',
+                title: p.name.trim().isEmpty
+                    ? 'Your profile.'
+                    : '${p.name.trim()}.',
               ),
-              const SizedBox(height: 12),
-              _Card(
-                title: 'About you',
-                icon: Icons.person_outline,
-                children: [
-                  _EditTile(
-                    label: 'Name',
-                    value: p.name.isEmpty ? 'Add your name' : p.name,
-                    onTap: () async {
-                      final v = await _prompt(context, 'Your name', p.name);
-                      if (v != null) {
-                        await social.updateProfile(p.copyWith(name: v));
-                      }
-                    },
-                  ),
-                  _EditTile(
-                    label: 'Age',
-                    value: '${p.age}',
-                    onTap: () async {
-                      final v = int.tryParse(
-                        await _prompt(
-                              context,
-                              'Age',
-                              '${p.age}',
-                              number: true,
-                            ) ??
-                            '',
-                      );
-                      if (v != null && v >= 10 && v <= 100) {
-                        await social.updateProfile(p.copyWith(age: v));
-                      }
-                    },
-                  ),
-                  _EditTile(
-                    label: 'Weight',
-                    value: '${p.weightKg.toStringAsFixed(0)} kg',
-                    onTap: () async {
-                      final v = double.tryParse(
-                        await _prompt(
-                              context,
-                              'Weight (kg)',
-                              p.weightKg.toStringAsFixed(0),
-                              number: true,
-                            ) ??
-                            '',
-                      );
-                      if (v != null && v >= 25 && v <= 300) {
-                        await social.updateProfile(p.copyWith(weightKg: v));
-                      }
-                    },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: SegmentedButton<Sex>(
-                      segments: const [
-                        ButtonSegment(value: Sex.female, label: Text('Female')),
-                        ButtonSegment(value: Sex.male, label: Text('Male')),
-                        ButtonSegment(
-                          value: Sex.unspecified,
-                          label: Text('Other'),
-                        ),
-                      ],
-                      selected: {p.sex},
-                      onSelectionChanged: (s) =>
-                          social.updateProfile(p.copyWith(sex: s.first)),
+              const SectionTitle('About you'),
+              LuxeRow(
+                title: 'Name',
+                subtitle: p.name.isEmpty ? 'Add your name' : p.name,
+                showChevron: true,
+                onTap: () async {
+                  final v = await _prompt(context, 'Your name', p.name);
+                  if (v != null) await _update(p.copyWith(name: v));
+                },
+              ),
+              const _Line(),
+              LuxeRow(
+                title: 'Age',
+                subtitle: '${p.age}',
+                showChevron: true,
+                onTap: () async {
+                  final v = int.tryParse(
+                    await _prompt(context, 'Age', '${p.age}', number: true) ??
+                        '',
+                  );
+                  if (v != null && v >= 10 && v <= 100) {
+                    await _update(p.copyWith(age: v));
+                  }
+                },
+              ),
+              const _Line(),
+              LuxeRow(
+                title: 'Weight',
+                subtitle: '${p.weightKg.toStringAsFixed(0)} kg',
+                showChevron: true,
+                onTap: () async {
+                  final v = double.tryParse(
+                    await _prompt(
+                          context,
+                          'Weight in kg',
+                          p.weightKg.toStringAsFixed(0),
+                          number: true,
+                        ) ??
+                        '',
+                  );
+                  if (v != null && v >= 25 && v <= 300) {
+                    await _update(p.copyWith(weightKg: v));
+                  }
+                },
+              ),
+              const _Line(),
+              LuxeRow(
+                title: 'Maximum heart rate',
+                subtitle:
+                    '${p.maxHr} bpm${p.maxHrOverride == null ? ', estimated' : ''}',
+                showChevron: true,
+                onTap: () async {
+                  final v = int.tryParse(
+                    await _prompt(
+                          context,
+                          'Max heart rate (leave blank to estimate)',
+                          '${p.maxHrOverride ?? ''}',
+                          number: true,
+                        ) ??
+                        'x',
+                  );
+                  await _update(
+                    p.copyWith(
+                      maxHrOverride: () =>
+                          (v != null && v > 100 && v < 230) ? v : null,
                     ),
-                  ),
-                  _EditTile(
-                    label: 'Max heart rate',
-                    value:
-                        '${p.maxHr} bpm${p.maxHrOverride == null ? ' (estimated)' : ''}',
-                    onTap: () async {
-                      final v = int.tryParse(
-                        await _prompt(
-                              context,
-                              'Max heart rate (blank = estimate)',
-                              '${p.maxHrOverride ?? ''}',
-                              number: true,
-                            ) ??
-                            'x',
-                      );
-                      await social.updateProfile(
-                        p.copyWith(
-                          maxHrOverride: () =>
-                              (v != null && v > 100 && v < 230) ? v : null,
+                  );
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Luxe.gutter,
+                  8,
+                  Luxe.gutter,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    for (final (s, label) in const [
+                      (Sex.female, 'Female'),
+                      (Sex.male, 'Male'),
+                      (Sex.unspecified, 'Other'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: LuxeChoice(
+                          label: label,
+                          selected: p.sex == s,
+                          onTap: () => _update(p.copyWith(sex: s)),
                         ),
-                      );
-                    },
-                  ),
-                  const Text(
-                    'Used for calorie estimates and heart-rate zones.',
-                    style: TextStyle(color: Colors.white54, fontSize: 12),
-                  ),
-                ],
+                      ),
+                  ],
+                ),
               ),
-              _Card(
-                title: 'Heart-rate sensor',
-                icon: Icons.favorite_border,
-                children: [_HeartRateSection(monitor: services.heartRate)],
+              const Padding(
+                padding: EdgeInsets.fromLTRB(Luxe.gutter, 12, Luxe.gutter, 0),
+                child: Text(
+                  'Used only for calorie estimates and heart-rate zones.',
+                  style: TextStyle(color: Luxe.ash, fontSize: 12),
+                ),
               ),
-              _Card(
-                title: Theme.of(context).platform == TargetPlatform.iOS
-                    ? 'Apple Health'
-                    : 'Health Connect',
-                icon: Icons.monitor_heart_outlined,
-                children: [
-                  Text(
-                    p.healthConnected
-                        ? 'Connected. Readiness uses your sleep, resting heart rate and HRV from your watch or ring.'
-                        : 'Connect to use sleep, resting heart rate and HRV from your Apple Watch, Galaxy Watch, Pixel Watch, Fitbit, Garmin, Oura or Whoop in your daily readiness score.',
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 8),
-                  if (!p.healthConnected)
-                    FilledButton.tonalIcon(
-                      onPressed: () async {
+              const SectionTitle('Coaching'),
+              LuxeRow(
+                title: 'Voice coach',
+                subtitle: 'Counts reps aloud and calls out form fixes.',
+                trailing: Switch(
+                  value: p.voiceCoach,
+                  onChanged: (v) => _update(p.copyWith(voiceCoach: v)),
+                ),
+              ),
+              const SectionTitle('Heart-rate sensor'),
+              _HeartRateSection(monitor: services.heartRate),
+              SectionTitle(iOS ? 'Apple Health' : 'Health Connect'),
+              LuxeRow(
+                title: p.healthConnected ? 'Connected' : 'Connect',
+                subtitle: p.healthConnected
+                    ? 'Readiness uses your sleep, resting heart rate and HRV.'
+                    : 'Use sleep, resting heart rate and HRV from your watch or ring '
+                          'for a daily readiness score.',
+                showChevron: !p.healthConnected,
+                onTap: p.healthConnected
+                    ? null
+                    : () async {
                         final ok = await services.health.connect();
                         if (ok) {
-                          await social.updateProfile(
-                            p.copyWith(healthConnected: true),
+                          await _update(
+                            user.profile.copyWith(healthConnected: true),
                           );
                         } else if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Health data is not available on this device.',
-                              ),
-                            ),
+                          showLuxeToast(
+                            context,
+                            'Health data is not available on this device.',
                           );
                         }
                       },
-                      icon: const Icon(Icons.link),
-                      label: const Text('Connect'),
-                    ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Save workouts to Health'),
-                    value: p.saveToHealth,
-                    onChanged: p.healthConnected
-                        ? (v) =>
-                              social.updateProfile(p.copyWith(saveToHealth: v))
-                        : null,
-                  ),
-                ],
               ),
-              _Card(
-                title: 'Community',
-                icon: Icons.groups_outlined,
-                children: [
-                  if (social.signedIn) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: social.me == null
-                          ? const CircleAvatar(child: Icon(Icons.person))
-                          : Avatar(user: social.me!.user),
-                      title: Text('@${p.username}'),
-                      subtitle: Text(
-                        p.serverUrl,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    _EditTile(
-                      label: 'Bio',
-                      value: (social.me?.bio.isNotEmpty ?? false)
-                          ? social.me!.bio
-                          : 'Add a bio',
-                      onTap: () async {
-                        final v = await _prompt(
-                          context,
-                          'Bio',
-                          social.me?.bio ?? '',
-                        );
-                        if (v == null) return;
-                        try {
-                          social.me = await social.api!.updateMe(bio: v);
-                          await social.refreshMe();
-                        } on ApiException catch (e) {
-                          if (context.mounted) showError(context, e);
-                        }
-                      },
-                    ),
-                    OutlinedButton(
-                      onPressed: social.logout,
-                      child: const Text('Sign out'),
-                    ),
-                  ] else
-                    const Text(
-                      'Sign up in the Community tab to share workouts and join challenges.',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                ],
+              const _Line(),
+              LuxeRow(
+                title: 'Save workouts to Health',
+                trailing: Switch(
+                  value: p.saveToHealth,
+                  onChanged: p.healthConnected
+                      ? (v) => _update(p.copyWith(saveToHealth: v))
+                      : null,
+                ),
+              ),
+              const SectionTitle('Permissions'),
+              for (final perm in AppPermission.values) ...[
+                LuxeRow(
+                  key: Key('permission-${perm.name}'),
+                  leading: permissionCopy(perm).icon,
+                  title: perm == AppPermission.camera ? 'Camera' : 'Bluetooth',
+                  subtitle: switch (_access[perm]) {
+                    Access.granted => 'Allowed',
+                    Access.blocked => 'Off · turn on in Settings',
+                    _ => 'Not allowed yet',
+                  },
+                  trailing: _access[perm] == Access.granted
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: Luxe.sage,
+                          size: 20,
+                        )
+                      : const Text(
+                          'Allow',
+                          style: TextStyle(
+                            color: Luxe.gold,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                  onTap: _access[perm] == Access.granted
+                      ? null
+                      : () async {
+                          await ensurePermission(context, perm);
+                          await _refreshAccess();
+                        },
+                ),
+                if (perm != AppPermission.values.last) const _Line(),
+              ],
+              const SectionTitle('Privacy'),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: Luxe.gutter),
+                child: Text(
+                  'Everything RepUp knows stays on this phone. There is no account, '
+                  'no server and no internet access. The camera is analysed '
+                  'on-device and never recorded, and friends sync directly '
+                  'between phones over Bluetooth.',
+                  style: TextStyle(color: Luxe.stone, height: 1.5),
+                ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Pose detection runs on your phone. Workouts stay on this device unless you post them to your community.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white38, fontSize: 12),
+              LuxeRow(
+                key: const Key('erase-all'),
+                title: 'Erase all data',
+                subtitle: 'Workouts, progress, crew and profile.',
+                trailing: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Luxe.ember,
+                  size: 20,
+                ),
+                onTap: _erase,
+              ),
+              const SizedBox(height: 32),
+              Center(
+                child: Text('RepUp', style: Luxe.display(22, color: Luxe.ash)),
               ),
             ],
           );
@@ -232,6 +326,14 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Line extends StatelessWidget {
+  const _Line();
+
+  @override
+  Widget build(BuildContext context) =>
+      const Divider(indent: Luxe.gutter, endIndent: Luxe.gutter);
 }
 
 Future<String?> _prompt(
@@ -254,9 +356,9 @@ Future<String?> _prompt(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
         ),
-        FilledButton(
+        TextButton(
           onPressed: () => Navigator.pop(context, ctrl.text.trim()),
           child: const Text('Save'),
         ),
@@ -270,48 +372,61 @@ class _HeartRateSection extends StatelessWidget {
   final HeartRateMonitor monitor;
 
   Future<void> _pair(BuildContext context) async {
+    if (!await ensurePermission(context, AppPermission.bluetooth)) return;
+    if (!context.mounted) return;
     unawaited(monitor.scan());
     await showModalBottomSheet<void>(
       context: context,
       builder: (context) => ListenableBuilder(
         listenable: monitor,
         builder: (context, _) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('Nearby heart-rate sensors'),
-                subtitle: const Text(
-                  'Chest straps, arm bands and watches broadcasting heart rate',
-                ),
-                trailing: monitor.connection == HrConnection.scanning
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Luxe.gutter, 0, Luxe.gutter, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Sensors nearby', style: Luxe.display(28)),
+                    ),
+                    if (monitor.connection == HrConnection.scanning)
+                      const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 1.5),
                       )
-                    : IconButton(
+                    else
+                      IconButton(
                         tooltip: 'Scan again',
                         onPressed: monitor.scan,
-                        icon: const Icon(Icons.refresh),
+                        icon: const Icon(Icons.refresh_rounded),
                       ),
-              ),
-              if (monitor.connection == HrConnection.unavailable)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Bluetooth is not available on this device.'),
+                  ],
                 ),
-              for (final d in monitor.devices)
-                ListTile(
-                  leading: const Icon(Icons.bluetooth),
-                  title: Text(d.name),
-                  subtitle: Text('Signal ${d.rssi} dBm'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    monitor.connect(d);
-                  },
+                const SizedBox(height: 6),
+                const Text(
+                  'Chest straps, arm bands and watches broadcasting heart rate.',
+                  style: TextStyle(color: Luxe.stone),
                 ),
-              const SizedBox(height: 12),
-            ],
+                const SizedBox(height: 12),
+                if (monitor.connection == HrConnection.unavailable)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('Bluetooth is not available on this device.'),
+                  ),
+                for (final d in monitor.devices)
+                  ListTile(
+                    leading: const Icon(Icons.bluetooth_rounded),
+                    title: Text(d.name),
+                    subtitle: Text('Signal ${d.rssi} dBm'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      monitor.connect(d);
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -321,112 +436,21 @@ class _HeartRateSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = monitor.connection;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(
-              Icons.favorite,
-              color: state == HrConnection.connected
-                  ? Colors.redAccent
-                  : Colors.white24,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(switch (state) {
-                HrConnection.connected =>
-                  '${monitor.deviceName} · ${monitor.bpm ?? '–'} bpm',
-                HrConnection.connecting => 'Connecting…',
-                HrConnection.scanning => 'Scanning…',
-                HrConnection.unavailable => 'Bluetooth unavailable',
-                HrConnection.disconnected => 'Not connected',
-              }),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (state == HrConnection.connected)
-          OutlinedButton(
-            onPressed: monitor.disconnect,
-            child: const Text('Disconnect'),
-          )
-        else
-          FilledButton.tonalIcon(
-            onPressed: () => _pair(context),
-            icon: const Icon(Icons.bluetooth_searching),
-            label: const Text('Pair a sensor'),
-          ),
-        const SizedBox(height: 4),
-        const Text(
-          'Works with Polar, Garmin, Wahoo, Coros and other Bluetooth heart-rate straps, plus watches with heart-rate broadcast turned on.',
-          style: TextStyle(color: Colors.white54, fontSize: 12),
-        ),
-      ],
+    final connected = state == HrConnection.connected;
+    return LuxeRow(
+      leading: connected
+          ? Icons.favorite_rounded
+          : Icons.favorite_border_rounded,
+      title: switch (state) {
+        HrConnection.connected => '${monitor.deviceName}',
+        HrConnection.connecting => 'Connecting…',
+        HrConnection.scanning => 'Scanning…',
+        HrConnection.unavailable => 'Bluetooth unavailable',
+        HrConnection.disconnected => 'Pair a sensor',
+      },
+      subtitle: connected ? '${monitor.bpm ?? '–'} bpm · tap to disconnect' : 'Polar, Garmin, Wahoo, Coros straps or a watch broadcasting heart rate.',
+      showChevron: !connected,
+      onTap: connected ? monitor.disconnect : () => _pair(context),
     );
   }
-}
-
-class _Card extends StatelessWidget {
-  const _Card({
-    required this.title,
-    required this.icon,
-    required this.children,
-  });
-  final String title;
-  final IconData icon;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    // Material (not a coloured box) so list tiles inside can paint ink.
-    child: Material(
-      color: const Color(0xFF161C22),
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: const Color(0xFF00C2A8)),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ...children,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _EditTile extends StatelessWidget {
-  const _EditTile({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    subtitle: Text(value),
-    trailing: const Icon(Icons.edit_outlined, size: 18),
-    onTap: onTap,
-  );
 }
