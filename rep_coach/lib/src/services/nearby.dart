@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import 'crew.dart';
+import '../l10n/i18n.dart';
 
 /// Phone-to-phone crew sync over Bluetooth Low Energy. No internet, no
 /// accounts: when two people open "Nearby", their phones find each other,
@@ -402,17 +403,17 @@ class BleNearbyRadio implements NearbyRadio {
         return;
       case AvailabilityState.poweredOff:
       case AvailabilityState.resetting:
-        throw const NearbyUnavailable(
-          'Turn on Bluetooth to find friends nearby.',
+        throw NearbyUnavailable(
+          t('Turn on Bluetooth to find friends nearby.'),
           bluetoothOff: true,
         );
       case AvailabilityState.unauthorized:
-        throw const NearbyUnavailable(
-          'RepUp needs Bluetooth permission to find friends nearby.',
+        throw NearbyUnavailable(
+          t('RepUp needs Bluetooth permission to find friends nearby.'),
         );
       case AvailabilityState.unsupported:
-        throw const NearbyUnavailable(
-          "This phone doesn't support Bluetooth Low Energy.",
+        throw NearbyUnavailable(
+          t("This phone doesn't support Bluetooth Low Energy."),
         );
       case AvailabilityState.unknown:
         return;

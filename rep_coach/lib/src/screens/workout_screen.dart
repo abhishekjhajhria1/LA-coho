@@ -19,6 +19,7 @@ import '../workout/workout_controller.dart';
 import '../workout/workout_plan.dart';
 import 'summary_screen.dart';
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
 /// Live workout: camera preview, skeleton overlay, rep counter, timeline
 /// (countdown, sets, rest, AMRAP clock, Tabata rounds), heart rate and coach.
@@ -185,17 +186,24 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               SafeArea(child: _hud(context, c)),
               if (c.phase == WorkoutPhase.countdown && c.feedback != null)
                 _BigOverlay(
-                  title: 'GET READY',
+                  title: t('GET READY'),
                   value: '${c.secondsLeft ?? ''}',
                   subtitle: widget.plan.describe(widget.info),
                 ),
               if (c.phase == WorkoutPhase.rest)
                 _BigOverlay(
-                  title: 'REST',
+                  title: t('REST'),
                   value: formatClock((c.secondsLeft ?? 0) * 1000),
                   subtitle: widget.plan.mode == WorkoutMode.tabata
-                      ? 'Next: round ${c.block + 1} of ${widget.plan.rounds}'
-                      : 'Next: set ${c.block + 1} of ${widget.plan.sets} · last set ${_value(c.blockResults.last)}',
+                      ? tf('Next: round {0} of {1}', [
+                          c.block + 1,
+                          widget.plan.rounds,
+                        ])
+                      : tf('Next: set {0} of {1} · last set {2}', [
+                          c.block + 1,
+                          widget.plan.sets,
+                          _value(c.blockResults.last),
+                        ]),
                 ),
             ],
           );
@@ -204,7 +212,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     );
   }
 
-  String _value(int v) => widget.info.isTimed ? formatClock(v) : '$v reps';
+  String _value(int v) =>
+      widget.info.isTimed ? formatClock(v) : tf('{0} reps', [v]);
 
   Widget _hud(BuildContext context, WorkoutController c) {
     final info = widget.info;
@@ -216,7 +225,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final (count, label, ring) = switch (plan.mode) {
       WorkoutMode.target => (
         timed ? formatClock(c.blockValue) : '${c.blockValue}',
-        timed ? 'of ${formatClock(plan.target * 1000)}' : 'of ${plan.target}',
+        tf('of {0}', [timed ? formatClock(plan.target * 1000) : plan.target]),
         timed
             ? (c.blockValue / (plan.target * 1000)).clamp(0.0, 1.0)
             : (fb?.progress ?? 0.0),
@@ -224,15 +233,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       WorkoutMode.amrap => (
         '${c.workValue}',
         c.phase == WorkoutPhase.work
-            ? '${formatClock((c.secondsLeft ?? 0) * 1000)} left'
-            : 'reps',
+            ? tf('{0} left', [formatClock((c.secondsLeft ?? 0) * 1000)])
+            : t('reps'),
         c.phase == WorkoutPhase.work
             ? 1 - ((c.secondsLeft ?? 0) / plan.timeCapSeconds).clamp(0.0, 1.0)
             : 0.0,
       ),
       WorkoutMode.tabata => (
         '${c.blockValue}',
-        'round ${(c.block + 1).clamp(1, plan.rounds)}/${plan.rounds}',
+        tf('round {0}/{1}', [(c.block + 1).clamp(1, plan.rounds), plan.rounds]),
         c.phase == WorkoutPhase.work
             ? 1 - ((c.secondsLeft ?? 0) / plan.workSeconds).clamp(0.0, 1.0)
             : 0.0,
@@ -247,7 +256,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             children: [
               _RoundButton(
                 icon: Icons.close_rounded,
-                tooltip: 'End workout',
+                tooltip: t('End workout'),
                 onPressed: _finishing ? null : _finish,
               ),
               const SizedBox(width: 8),
@@ -264,8 +273,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       [
                         if (widget.programLabel != null) widget.programLabel!,
                         if (plan.mode == WorkoutMode.target && plan.sets > 1)
-                          'Set ${(c.block + 1).clamp(1, plan.sets)} of ${plan.sets}',
-                        if (_demo) 'DEMO',
+                          tf('Set {0} of {1}', [
+                            (c.block + 1).clamp(1, plan.sets),
+                            plan.sets,
+                          ]),
+                        if (_demo) t('DEMO'),
                       ].join(' · ').toUpperCase(),
                       style: Luxe.eyebrow.copyWith(
                         color: _demo ? Luxe.gold : Luxe.stone,
@@ -287,7 +299,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 icon: c.voice.enabled
                     ? Icons.volume_up_outlined
                     : Icons.volume_off_outlined,
-                tooltip: c.voice.enabled ? 'Mute coach' : 'Unmute coach',
+                tooltip: c.voice.enabled ? t('Mute coach') : t('Unmute coach'),
                 onPressed: () => setState(() {
                   c.voice.enabled = !c.voice.enabled;
                   if (!c.voice.enabled) unawaited(c.voice.stop());
@@ -297,7 +309,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 const SizedBox(width: 8),
                 _RoundButton(
                   icon: Icons.cameraswitch_outlined,
-                  tooltip: 'Switch camera',
+                  tooltip: t('Switch camera'),
                   onPressed: c.switchCamera,
                 ),
               ],
@@ -339,7 +351,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _finishing ? null : _finish,
-            child: Text(widget.returnResult ? 'Next' : 'Finish'),
+            child: Text(widget.returnResult ? t('Next') : t('Finish')),
           ),
         ],
       ),
@@ -456,7 +468,7 @@ class _LiveInfo extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            fb == null ? 'Starting…' : phaseLabel(fb.phase),
+            fb == null ? t('Starting…') : phaseLabel(fb.phase),
             style: Luxe.display(20),
           ),
           const SizedBox(height: 6),
@@ -474,7 +486,7 @@ class _LiveInfo extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    'Rep ${rep.repNumber} · form ${rep.quality}',
+                    tf('Rep {0} · form {1}', [rep.repNumber, rep.quality]),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Luxe.stone),
                   ),
@@ -482,19 +494,23 @@ class _LiveInfo extends StatelessWidget {
               ],
             ),
             Text(
-              '↓ ${formatSeconds(rep.outMs)}  ↑ ${formatSeconds(rep.returnMs)}  · ${rep.rangePct}% range',
+              tf('↓ {0}  ↑ {1}  · {2}% range', [
+                formatSeconds(rep.outMs),
+                formatSeconds(rep.returnMs),
+                rep.rangePct,
+              ]),
               style: const TextStyle(color: Luxe.stone, fontSize: 12),
             ),
           ] else
             Text(
               controller.info.isTimed
-                  ? 'Timer runs while your form is good'
-                  : 'Reps appear here as you go',
+                  ? t('Timer runs while your form is good')
+                  : t('Reps appear here as you go'),
               style: const TextStyle(color: Luxe.stone, fontSize: 12),
             ),
           const SizedBox(height: 4),
           Text(
-            'Time ${formatClock(controller.elapsedMs)}',
+            tf('Time {0}', [formatClock(controller.elapsedMs)]),
             style: const TextStyle(color: Luxe.stone, fontSize: 12),
           ),
         ],
@@ -511,12 +527,12 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, text) = switch (tracking) {
-      TrackingState.noPerson => (Icons.person_search, 'Looking for you…'),
+      TrackingState.noPerson => (Icons.person_search, t('Looking for you…')),
       TrackingState.partialBody => (
         Icons.zoom_out_map,
-        'Step back so your whole body is visible',
+        t('Step back so your whole body is visible'),
       ),
-      TrackingState.tracking => (Icons.check, 'Tracking'),
+      TrackingState.tracking => (Icons.check, t('Tracking')),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -562,10 +578,10 @@ class _Celebration extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Eyebrow('Complete', color: Luxe.gold),
+          Eyebrow(t('Complete'), color: Luxe.gold),
           const SizedBox(height: 10),
           Text(
-            timed ? 'Target time reached.' : 'Set complete.',
+            timed ? t('Target time reached.') : t('Set complete.'),
             style: Luxe.display(30),
           ),
           const SizedBox(height: 12),
@@ -574,14 +590,14 @@ class _Celebration extends StatelessWidget {
               Expanded(
                 child: OutlinedButton(
                   onPressed: onContinue,
-                  child: const Text('Keep going'),
+                  child: const T('Keep going'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: FilledButton(
                   onPressed: onFinish,
-                  child: const Text('See results'),
+                  child: const T('See results'),
                 ),
               ),
             ],
@@ -645,7 +661,7 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 24),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Back'),
+              child: const T('Back'),
             ),
           ],
         ),

@@ -8,6 +8,7 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'pose_source.dart';
+import '../l10n/i18n.dart';
 
 /// Live camera frames analysed on-device by Google ML Kit pose detection
 /// (BlazePose, 33 landmarks). Nothing leaves the phone.
@@ -53,7 +54,7 @@ class CameraPoseSource implements PoseSource {
       return;
     }
     if (_cameras.isEmpty) {
-      _error = 'No camera found on this device.';
+      _error = t('No camera found on this device.');
       return;
     }
     final wanted = preferFrontCamera
@@ -104,10 +105,11 @@ class CameraPoseSource implements PoseSource {
   String _describe(CameraException e) => switch (e.code) {
     'CameraAccessDenied' ||
     'CameraAccessDeniedWithoutPrompt' ||
-    'CameraAccessRestricted' =>
+    'CameraAccessRestricted' => t(
       'Camera access is needed to count your reps. '
-          'Please allow it in your phone settings.',
-    _ => 'Could not start the camera (${e.description ?? e.code}).',
+      'Please allow it in your phone settings.',
+    ),
+    _ => tf('Could not start the camera ({0}).', [e.description ?? e.code]),
   };
 
   Future<void> _onImage(CameraImage image) async {

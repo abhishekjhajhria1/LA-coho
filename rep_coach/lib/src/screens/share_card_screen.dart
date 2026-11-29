@@ -11,6 +11,7 @@ import '../rust/api/types.dart';
 import '../ui/luxe.dart';
 import '../widgets/share_card.dart';
 import '../workout/workout_controller.dart';
+import '../l10n/i18n.dart';
 
 /// Pick a style and share a poster of the workout to Instagram stories,
 /// WhatsApp, X, etc.
@@ -49,16 +50,16 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       final file = await _render();
       final r = widget.result;
       final what = r.info.isTimed
-          ? '${(r.holdMs / 1000).round()} s ${r.info.name}'
-          : '${r.reps} ${r.info.name.toLowerCase()}s';
+          ? tf('{0} s of {1}', [(r.holdMs / 1000).round(), r.info.name])
+          : tf('{0} reps of {1}', [r.reps, r.info.name]);
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
-          text: '$what with RepUp.',
+          text: tf('{0} with RepUp.', [what]),
         ),
       );
     } catch (e) {
-      if (mounted) showLuxeToast(context, 'Could not share: $e');
+      if (mounted) showLuxeToast(context, tf('Could not share: {0}', [e]));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -75,7 +76,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
       username: username,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('SHARE')),
+      appBar: AppBar(title: const T('SHARE')),
       body: Column(
         children: [
           Expanded(
@@ -105,9 +106,9 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (final (shape, name) in const [
-                      (ShareCardShape.story, 'Story'),
-                      (ShareCardShape.square, 'Post'),
+                    for (final (shape, name) in [
+                      (ShareCardShape.story, t('Story')),
+                      (ShareCardShape.square, t('Post')),
                     ])
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -128,9 +129,9 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: LuxeChoice(
                           label: switch (s) {
-                            ShareCardStyle.noir => 'Noir',
-                            ShareCardStyle.ivory => 'Ivory',
-                            ShareCardStyle.mono => 'Mono',
+                            ShareCardStyle.noir => t('Noir'),
+                            ShareCardStyle.ivory => t('Ivory'),
+                            ShareCardStyle.mono => t('Mono'),
                           },
                           selected: _style == s,
                           onTap: () => setState(() => _style = s),
@@ -141,7 +142,7 @@ class _ShareCardScreenState extends State<ShareCardScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _busy ? null : _share,
-                  child: Text(_busy ? 'Preparing…' : 'Share'),
+                  child: Text(_busy ? t('Preparing…') : t('Share')),
                 ),
               ],
             ),

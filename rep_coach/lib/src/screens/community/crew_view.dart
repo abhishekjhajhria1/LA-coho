@@ -14,6 +14,7 @@ import '../../services/permissions.dart';
 import '../../ui/luxe.dart';
 import '../../ui/permission_gate.dart';
 import '../../util/exercise_ui.dart';
+import '../../l10n/i18n.dart';
 
 /// The Crew tab: sync with friends nearby over Bluetooth, then compete in
 /// challenges and duels. No accounts and no server; codes over a message are
@@ -99,7 +100,11 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
     final report = await services.progress.report();
     final code = services.crew.cardCode(name: name, report: report);
     if (!mounted) return;
-    await shareCrewCode(context, message: 'Join my crew on RepUp.', code: code);
+    await shareCrewCode(
+      context,
+      message: t('Join my crew on RepUp.'),
+      code: code,
+    );
   }
 
   @override
@@ -121,7 +126,7 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 40),
               children: [
-                const PageHeader(eyebrow: 'Crew', title: 'Train together.'),
+                PageHeader(eyebrow: t('Crew'), title: t('Train together.')),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
                   child: _NearbyCard(
@@ -131,18 +136,20 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 if (members.isNotEmpty) ...[
-                  const SectionTitle('Your crew'),
+                  SectionTitle(t('Your crew')),
                   _MembersRow(members: members),
                 ],
                 SectionTitle(
-                  'Challenges & duels',
-                  action: 'New',
+                  t('Challenges & duels'),
+                  action: t('New'),
                   onAction: () => _newChallengeMenu(context),
                 ),
                 if (challenges.isEmpty)
-                  const _Empty(
-                    'Set a shared goal like 500 squats this week, or duel a friend '
-                    'to the best single set. Scores update whenever you meet.',
+                  _Empty(
+                    t(
+                      'Set a shared goal like 500 squats this week, or duel a friend '
+                      'to the best single set. Scores update whenever you meet.',
+                    ),
                   ),
                 for (final c in challenges)
                   Padding(
@@ -162,17 +169,17 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                const SectionTitle('Leaderboard'),
+                SectionTitle(t('Leaderboard')),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
                   child: Row(
                     children: [
-                      for (final (b, label) in const [
-                        (_Board.week, '7 days'),
-                        (_Board.allTime, 'All time'),
-                        (_Board.streak, 'Streak'),
-                        (_Board.level, 'Level'),
+                      for (final (b, label) in [
+                        (_Board.week, t('7 days')),
+                        (_Board.allTime, t('All time')),
+                        (_Board.streak, t('Streak')),
+                        (_Board.level, t('Level')),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -187,19 +194,19 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 12),
                 ..._leaderboard(crew, myName),
-                const SectionTitle('Recent'),
+                SectionTitle(t('Recent')),
                 if (feed.isEmpty)
-                  const _Empty(
-                    'Workouts from your crew appear here after you sync.',
+                  _Empty(
+                    t('Workouts from your crew appear here after you sync.'),
                   ),
                 for (final w in feed.take(30))
                   _WorkoutRow(workout: w, isMe: w.memberId == crew.myId),
-                const SectionTitle('Friends far away'),
+                SectionTitle(t('Friends far away')),
                 LuxeRow(
                   key: const Key('crew-share-card'),
                   leading: Icons.ios_share_rounded,
-                  title: 'Invite by message',
-                  subtitle: 'Send your crew card over any chat app.',
+                  title: t('Invite by message'),
+                  subtitle: t('Send your crew card over any chat app.'),
                   showChevron: true,
                   onTap: _shareCard,
                 ),
@@ -207,8 +214,8 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
                 LuxeRow(
                   key: const Key('crew-add-code'),
                   leading: Icons.input_rounded,
-                  title: 'Add from a message',
-                  subtitle: 'Paste a card, workout, invite or score.',
+                  title: t('Add from a message'),
+                  subtitle: t('Paste a card, workout, invite or score.'),
                   showChevron: true,
                   onTap: () => showAddCodeDialog(context),
                 ),
@@ -223,7 +230,7 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
   void _newChallengeMenu(BuildContext context) {
     showLuxeSheet<void>(
       context,
-      title: 'Start something.',
+      title: t('Start something.'),
       children: [
         Builder(
           builder: (sheet) => LuxeCard(
@@ -232,9 +239,9 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
               Navigator.pop(sheet);
               showCrewChallengeDialog(context);
             },
-            child: const _MenuOption(
-              title: 'Challenge',
-              body: 'A shared goal for the whole crew.',
+            child: _MenuOption(
+              title: t('Challenge'),
+              body: t('A shared goal for the whole crew.'),
             ),
           ),
         ),
@@ -246,9 +253,9 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
               Navigator.pop(sheet);
               showCrewChallengeDialog(context, duel: true);
             },
-            child: const _MenuOption(
-              title: 'Duel',
-              body: 'One on one. The best single set wins.',
+            child: _MenuOption(
+              title: t('Duel'),
+              body: t('One on one. The best single set wins.'),
             ),
           ),
         ),
@@ -266,11 +273,15 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
       _Board.week => (
         (m) => m.weekReps,
         r?.last7DaysReps.fold<int>(0, (s, v) => s + v) ?? 0,
-        'reps',
+        t('{0} reps'),
       ),
-      _Board.allTime => ((m) => m.totalReps, r?.totalReps ?? 0, 'reps'),
-      _Board.streak => ((m) => m.streakDays, r?.currentStreakDays ?? 0, 'days'),
-      _Board.level => ((m) => m.level, r?.level ?? 1, ''),
+      _Board.allTime => ((m) => m.totalReps, r?.totalReps ?? 0, t('{0} reps')),
+      _Board.streak => (
+        (m) => m.streakDays,
+        r?.currentStreakDays ?? 0,
+        t('{0} days'),
+      ),
+      _Board.level => ((m) => m.level, r?.level ?? 1, t('Level {0}')),
     };
     final rows = crew.leaderboard(
       myName: myName,
@@ -282,12 +293,10 @@ class _CrewScreenState extends State<CrewScreen> with WidgetsBindingObserver {
         _StandingRow(
           rank: i + 1,
           standing: row,
-          value: _board == _Board.level
-              ? 'Level ${row.value}'
-              : '${row.value} $unit',
+          value: unit.replaceAll('{0}', '${row.value}'),
         ),
       if (rows.length == 1)
-        const _Empty('Sync with friends nearby to see how you compare.'),
+        _Empty(t('Sync with friends nearby to see how you compare.')),
     ];
   }
 }
@@ -334,24 +343,28 @@ class _NearbyCard extends StatelessWidget {
     final starting = state == NearbyState.starting;
     final (title, body) = switch (state) {
       NearbyState.searching when nearby.busy => (
-        'Syncing…',
-        'Exchanging crew cards, workouts and scores.',
+        t('Syncing…'),
+        t('Exchanging crew cards, workouts and scores.'),
       ),
       NearbyState.searching => (
-        'Looking nearby…',
-        'Keep RepUp open on both phones. Sync happens on its own when they '
-            'find each other.',
+        t('Looking nearby…'),
+        t(
+          'Keep RepUp open on both phones. Sync happens on its own when they '
+          'find each other.',
+        ),
       ),
-      NearbyState.starting => ('Starting…', 'Waking up Bluetooth.'),
-      NearbyState.bluetoothOff => ('Bluetooth is off.', nearby.error ?? ''),
+      NearbyState.starting => (t('Starting…'), t('Waking up Bluetooth.')),
+      NearbyState.bluetoothOff => (t('Bluetooth is off.'), nearby.error ?? ''),
       NearbyState.unsupported || NearbyState.failed => (
-        'Nearby is unavailable.',
-        nearby.error ?? 'Something went wrong. Try again.',
+        t('Nearby is unavailable.'),
+        nearby.error ?? t('Something went wrong. Try again.'),
       ),
       NearbyState.off => (
-        'Friends in the room.',
-        'Open Crew on both phones and tap search. Challenges, workouts and '
-            'standings sync directly over Bluetooth. Nothing goes online.',
+        t('Friends in the room.'),
+        t(
+          'Open Crew on both phones and tap search. Challenges, workouts and '
+          'standings sync directly over Bluetooth. Nothing goes online.',
+        ),
       ),
     };
     final friends = nearby.friends;
@@ -368,7 +381,7 @@ class _NearbyCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Eyebrow('Nearby', color: Luxe.gold),
+                    Eyebrow(t('Nearby'), color: Luxe.gold),
                     const SizedBox(height: 12),
                     Text(title, style: Luxe.display(30, height: 1.08)),
                   ],
@@ -391,7 +404,7 @@ class _NearbyCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Synced with ${f.name}',
+                        tf('Synced with {0}', [f.name]),
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ),
@@ -408,14 +421,14 @@ class _NearbyCard extends StatelessWidget {
             OutlinedButton(
               key: const Key('nearby-stop'),
               onPressed: onStop,
-              child: const Text('Stop'),
+              child: const T('Stop'),
             )
           else
             FilledButton(
               key: const Key('nearby-start'),
               onPressed: onStart,
               child: Text(
-                state == NearbyState.off ? 'Search nearby' : 'Try again',
+                state == NearbyState.off ? t('Search nearby') : t('Try again'),
               ),
             ),
         ],
@@ -589,8 +602,11 @@ class _MembersRow extends StatelessWidget {
       title: m.name,
       message: [
         if (known)
-          'Level ${m.level}${m.levelName.isEmpty ? '' : ' · ${m.levelName}'}',
-        if (met != null) 'Last synced in person ${timeAgo(met)}',
+          [
+            tf('Level {0}', [m.level]),
+            if (m.levelName.isNotEmpty) m.levelName,
+          ].join(' · '),
+        if (met != null) tf('Last synced in person {0}', [timeAgo(met)]),
       ].join('\n'),
       children: [
         if (known) ...[
@@ -599,21 +615,21 @@ class _MembersRow extends StatelessWidget {
               Expanded(
                 child: StatBlock(
                   value: '${m.totalReps}',
-                  label: 'Reps',
+                  label: t('Reps'),
                   size: 28,
                 ),
               ),
               Expanded(
                 child: StatBlock(
                   value: '${m.workouts}',
-                  label: 'Workouts',
+                  label: t('Workouts'),
                   size: 28,
                 ),
               ),
               Expanded(
                 child: StatBlock(
                   value: '${m.streakDays}',
-                  label: 'Day streak',
+                  label: t('Day streak'),
                   size: 28,
                 ),
               ),
@@ -627,7 +643,7 @@ class _MembersRow extends StatelessWidget {
               Navigator.pop(sheet);
               await crew.removeMember(m.id);
             },
-            child: Text('Remove ${m.name}'),
+            child: Text(tf('Remove {0}', [m.name])),
           ),
         ),
       ],
@@ -659,7 +675,7 @@ class _StandingRow extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            standing.isMe ? '${standing.name} (you)' : standing.name,
+            standing.isMe ? tf('{0} (you)', [standing.name]) : standing.name,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontWeight: standing.isMe ? FontWeight.w600 : FontWeight.w500,
@@ -702,18 +718,18 @@ class _ChallengeCard extends StatelessWidget {
     final leader = standings.first;
     final tie = standings.length > 1 && standings[1].value == leader.value;
     final status = active
-        ? '${timeLeft(c.end, now: now)} left'
+        ? tf('{0} left', [timeLeft(c.end, now: now)])
         : leader.value == 0 || tie
-        ? 'Finished · draw'
+        ? t('Finished · draw')
         : leader.isMe
-        ? 'Finished · you won'
-        : 'Finished · ${leader.name} won';
+        ? t('Finished · you won')
+        : tf('Finished · {0} won', [leader.name]);
     final what = [
-      if (c.exercise != null) exerciseName(c.exercise!) else 'Any movement',
+      if (c.exercise != null) exerciseName(c.exercise!) else t('Any movement'),
       switch (c.metric) {
-        CrewMetric.reps => 'total reps',
-        CrewMetric.holdSeconds => 'total time',
-        CrewMetric.bestSet => 'best set wins',
+        CrewMetric.reps => t('total reps'),
+        CrewMetric.holdSeconds => t('total time'),
+        CrewMetric.bestSet => t('best set wins'),
       },
     ].join(' · ');
     return LuxeCard(
@@ -724,7 +740,11 @@ class _ChallengeCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Eyebrow(duel ? 'Duel · $status' : 'Challenge · $status'),
+                child: Eyebrow(
+                  duel
+                      ? tf('Duel · {0}', [status])
+                      : tf('Challenge · {0}', [status]),
+                ),
               ),
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_horiz_rounded, color: Luxe.ash),
@@ -733,8 +753,8 @@ class _ChallengeCard extends StatelessWidget {
                     shareCrewCode(
                       context,
                       message: duel
-                          ? 'Duel me on RepUp: ${c.title}'
-                          : 'Join my RepUp challenge: ${c.title}',
+                          ? tf('Duel me on RepUp: {0}', [c.title])
+                          : tf('Join my RepUp challenge: {0}', [c.title]),
                       code: crew.inviteCode(c),
                     );
                   } else if (v == 'remove') {
@@ -742,11 +762,8 @@ class _ChallengeCard extends StatelessWidget {
                   }
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'invite',
-                    child: Text('Invite by message'),
-                  ),
-                  PopupMenuItem(value: 'remove', child: Text('Remove')),
+                  PopupMenuItem(value: 'invite', child: T('Invite by message')),
+                  PopupMenuItem(value: 'remove', child: T('Remove')),
                 ],
               ),
             ],
@@ -767,8 +784,15 @@ class _ChallengeCard extends StatelessWidget {
                   HairlineProgress(value: me.value / c.goal),
                   const SizedBox(height: 8),
                   Text(
-                    '${formatChallengeValue(c, me.value)} of ${formatChallengeValue(c, c.goal)}'
-                    '${me.value >= c.goal ? '  ·  complete' : ''}',
+                    tf(
+                      me.value >= c.goal
+                          ? t('{0} of {1}  ·  complete')
+                          : t('{0} of {1}'),
+                      [
+                        formatChallengeValue(c, me.value),
+                        formatChallengeValue(c, c.goal),
+                      ],
+                    ),
                     style: const TextStyle(fontSize: 13, color: Luxe.stone),
                   ),
                 ],
@@ -793,7 +817,7 @@ class _ChallengeCard extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
-                      s.isMe ? '${s.name} (you)' : s.name,
+                      s.isMe ? tf('{0} (you)', [s.name]) : s.name,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 14),
                     ),
@@ -833,20 +857,21 @@ class _WorkoutRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Avatar(id: w.memberId, name: isMe ? 'You' : w.name, size: 40),
+          _Avatar(id: w.memberId, name: isMe ? t('You') : w.name, size: 40),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${isMe ? 'You' : w.name} · ${exerciseName(w.exercise)}',
+                  '${isMe ? t('You') : w.name} · ${exerciseName(w.exercise)}',
                   style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   [
-                    if (!timed && w.quality > 0) 'Form ${w.quality.round()}',
+                    if (!timed && w.quality > 0)
+                      tf('Form {0}', [w.quality.round()]),
                     timeAgo(w.at),
                   ].join(' · '),
                   style: const TextStyle(color: Luxe.ash, fontSize: 12),
@@ -867,7 +892,7 @@ class _WorkoutRow extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              timed ? '' : 'reps',
+              timed ? '' : t('reps'),
               style: const TextStyle(color: Luxe.ash, fontSize: 11),
             ),
           ),
@@ -908,7 +933,7 @@ Future<void> shareCrewCode(
   final messenger = ScaffoldMessenger.of(context);
   final text =
       '$message\n\n$code\n\n'
-      'In RepUp: Crew → Add from a message, then paste this.';
+      '${t('In RepUp: Crew → Add from a message, then paste this.')}';
   try {
     await services.shareText(text);
   } catch (_) {
@@ -916,7 +941,7 @@ Future<void> shareCrewCode(
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(content: Text('Copied. Paste it into any chat.')),
+        const SnackBar(content: T('Copied. Paste it into any chat.')),
       );
   }
 }
@@ -933,7 +958,7 @@ Future<void> showAddCodeDialog(BuildContext context) async {
   showLuxeToast(
     context,
     result.isEmpty
-        ? 'No RepUp code found. Paste the whole message.'
+        ? t('No RepUp code found. Paste the whole message.')
         : result.messages.join('\n'),
   );
 }
@@ -967,9 +992,13 @@ Future<void> showCrewChallengeDialog(
   await shareCrewCode(
     context,
     message: duel
-        ? '$name challenged you to a ${exerciseName(c.exercise!)} duel on RepUp. '
-              'Best single set in ${draft.days} day${draft.days == 1 ? '' : 's'} wins.'
-        : 'Join my RepUp challenge: ${c.title}',
+        ? tp(
+            draft.days,
+            '{1} challenged you to a {2} duel on RepUp. Best single set in {0} day wins.',
+            '{1} challenged you to a {2} duel on RepUp. Best single set in {0} days wins.',
+            [name, exerciseName(c.exercise!)],
+          )
+        : tf('Join my RepUp challenge: {0}', [c.title]),
     code: crew.inviteCode(c),
   );
 }
@@ -977,9 +1006,10 @@ Future<void> showCrewChallengeDialog(
 String formatChallengeValue(CrewChallenge c, int value) {
   final timed = c.exercise != null && exerciseInfo(kind: c.exercise!).isTimed;
   return switch (c.metric) {
-    CrewMetric.reps => '$value reps',
+    CrewMetric.reps => tf('{0} reps', [value]),
     CrewMetric.holdSeconds => formatClock(value * 1000),
-    CrewMetric.bestSet => timed ? formatClock(value * 1000) : '$value reps',
+    CrewMetric.bestSet =>
+      timed ? formatClock(value * 1000) : tf('{0} reps', [value]),
   };
 }
 
@@ -1001,23 +1031,23 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('What should your crew call you?'),
+    title: const T('What should your crew call you?'),
     content: TextField(
       key: const Key('crew-name'),
       controller: _name,
       autofocus: true,
       maxLength: 40,
       textCapitalization: TextCapitalization.words,
-      decoration: const InputDecoration(hintText: 'Your name'),
+      decoration: InputDecoration(hintText: t('Your name')),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
+        child: const T('Cancel', style: TextStyle(color: Luxe.stone)),
       ),
       TextButton(
         onPressed: () => Navigator.pop(context, _name.text),
-        child: const Text('Save'),
+        child: const T('Save'),
       ),
     ],
   );
@@ -1057,11 +1087,11 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add from a message'),
+    title: const T('Add from a message'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
+        const T(
           'Paste the message a friend sent: a crew card, workout, invite or score.',
         ),
         const SizedBox(height: 16),
@@ -1073,7 +1103,7 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
           decoration: InputDecoration(
             hintText: 'REPUP1.…',
             suffixIcon: IconButton(
-              tooltip: 'Paste',
+              tooltip: t('Paste'),
               icon: const Icon(Icons.content_paste_rounded, color: Luxe.stone),
               onPressed: _paste,
             ),
@@ -1084,12 +1114,12 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
+        child: const T('Cancel', style: TextStyle(color: Luxe.stone)),
       ),
       TextButton(
         key: const Key('crew-code-add'),
         onPressed: () => Navigator.pop(context, _text.text),
-        child: const Text('Add'),
+        child: const T('Add'),
       ),
     ],
   );
@@ -1144,16 +1174,22 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
         : _timed
         ? CrewMetric.holdSeconds
         : CrewMetric.reps;
-    final exName = ex == null ? 'reps' : exerciseName(ex).toLowerCase();
+    final exName = ex == null ? '' : exerciseName(ex);
     final title = _title.text.trim().isNotEmpty
         ? _title.text.trim()
         : widget.duel
-        ? '${exerciseName(ex!)} duel'
+        ? tf('{0} duel', [exName])
         : _timed
-        ? '$goal s of $exName in $_days days'
+        ? tp(_days, '{1} s of {2} in {0} day', '{1} s of {2} in {0} days', [
+            goal,
+            exName,
+          ])
         : ex == null
-        ? '$goal reps in $_days days'
-        : '$goal $exName in $_days days';
+        ? tp(_days, '{1} reps in {0} day', '{1} reps in {0} days', [goal])
+        : tp(_days, '{1} {2} in {0} day', '{1} {2} in {0} days', [
+            goal,
+            exName,
+          ]);
     Navigator.pop(
       context,
       _ChallengeDraft(
@@ -1170,7 +1206,7 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
   Widget build(BuildContext context) {
     final dayOptions = widget.duel ? const [1, 3, 7] : const [1, 3, 7, 14, 30];
     return AlertDialog(
-      title: Text(widget.duel ? 'Duel' : 'Challenge'),
+      title: Text(widget.duel ? t('Duel') : t('Challenge')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1179,19 +1215,16 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
             if (widget.duel)
               const Padding(
                 padding: EdgeInsets.only(bottom: 16),
-                child: Text('The best single set wins.'),
+                child: T('The best single set wins.'),
               ),
             DropdownButtonFormField<ExerciseKind?>(
               initialValue: _exercise,
               isExpanded: true,
               dropdownColor: Luxe.raised,
-              decoration: const InputDecoration(labelText: 'Movement'),
+              decoration: InputDecoration(labelText: t('Movement')),
               items: [
                 if (!widget.duel)
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Any movement'),
-                  ),
+                  const DropdownMenuItem(value: null, child: T('Any movement')),
                 for (final e in _exercises)
                   DropdownMenuItem(value: e.kind, child: Text(e.name)),
               ],
@@ -1210,7 +1243,7 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  labelText: _timed ? 'Goal (seconds)' : 'Goal (reps)',
+                  labelText: _timed ? t('Goal (seconds)') : t('Goal (reps)'),
                 ),
               ),
             ],
@@ -1218,9 +1251,9 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
             TextField(
               controller: _title,
               maxLength: 60,
-              decoration: const InputDecoration(labelText: 'Name (optional)'),
+              decoration: InputDecoration(labelText: t('Name (optional)')),
             ),
-            const Eyebrow('Length'),
+            Eyebrow(t('Length')),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -1228,7 +1261,7 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
               children: [
                 for (final d in dayOptions)
                   LuxeChoice(
-                    label: d == 1 ? '1 day' : '$d days',
+                    label: tp(d, '{0} day', '{0} days'),
                     selected: _days == d,
                     onTap: () => setState(() => _days = d),
                   ),
@@ -1240,12 +1273,12 @@ class _ChallengeDialogState extends State<_ChallengeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
+          child: const T('Cancel', style: TextStyle(color: Luxe.stone)),
         ),
         TextButton(
           key: const Key('crew-challenge-create'),
           onPressed: _submit,
-          child: const Text('Create'),
+          child: const T('Create'),
         ),
       ],
     );

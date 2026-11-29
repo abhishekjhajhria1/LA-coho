@@ -695,13 +695,13 @@ class Emblem extends StatelessWidget {
 }
 
 /// A modal sheet with a serif title.
-Future<T?> showLuxeSheet<T>(
+Future<R?> showLuxeSheet<R>(
   BuildContext context, {
   required String title,
   String? message,
   required List<Widget> children,
 }) {
-  return showModalBottomSheet<T>(
+  return showModalBottomSheet<R>(
     context: context,
     isScrollControlled: true,
     builder: (context) => SafeArea(

@@ -13,6 +13,7 @@ import '../workout/workout_controller.dart';
 import '../workout/workout_plan.dart';
 import 'workout_screen.dart';
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
 class ProgramStep {
   const ProgramStep(this.exercise, this.plan, {this.restAfter = 30});
@@ -37,6 +38,12 @@ class Program {
   final String description;
   final Color color;
   final List<ProgramStep> steps;
+
+  /// [name] in the current language ([name] itself is the program's id).
+  String get title => t(name);
+
+  /// [description] in the current language.
+  String get blurb => t(description);
 
   int get estimatedMinutes {
     var seconds = 0;
@@ -166,7 +173,7 @@ class ProgramScreen extends StatelessWidget {
             demo: demo,
             voiceEnabled: voice,
             returnResult: true,
-            programLabel: '${program.name} · ${i + 1}/${program.steps.length}',
+            programLabel: '${program.title} · ${i + 1}/${program.steps.length}',
           ),
         ),
       );
@@ -204,7 +211,7 @@ class ProgramScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cameraAvailable = Services.of(context).cameraAvailable;
     return Scaffold(
-      appBar: AppBar(title: const Text('PROGRAM')),
+      appBar: AppBar(title: const T('PROGRAM')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
@@ -214,14 +221,17 @@ class ProgramScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Eyebrow(
-                  '${program.steps.length} movements · ${program.estimatedMinutes} min',
+                  tf('{0} movements · {1} min', [
+                    program.steps.length,
+                    program.estimatedMinutes,
+                  ]),
                   color: Luxe.gold,
                 ),
                 const SizedBox(height: 14),
-                Text(program.name, style: Luxe.display(48, height: 1.0)),
+                Text(program.title, style: Luxe.display(48, height: 1.0)),
                 const SizedBox(height: 14),
                 Text(
-                  program.description,
+                  program.blurb,
                   style: const TextStyle(
                     color: Luxe.stone,
                     fontSize: 16,
@@ -231,7 +241,7 @@ class ProgramScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SectionTitle('Sequence'),
+          SectionTitle(t('Sequence')),
           for (final (i, step) in program.steps.indexed) ...[
             _StepTile(index: i, step: step),
             if (step.restAfter > 0 && i < program.steps.length - 1)
@@ -243,7 +253,7 @@ class ProgramScreen extends StatelessWidget {
                   6,
                 ),
                 child: Text(
-                  'Rest ${step.restAfter} s',
+                  tf('Rest {0} s', [step.restAfter]),
                   style: const TextStyle(color: Luxe.ash, fontSize: 12),
                 ),
               ),
@@ -257,13 +267,13 @@ class ProgramScreen extends StatelessWidget {
                 if (cameraAvailable) ...[
                   FilledButton(
                     onPressed: () => _run(context, demo: false),
-                    child: const Text('Start program'),
+                    child: const T('Start program'),
                   ),
                   const SizedBox(height: 12),
                 ],
                 OutlinedButton(
                   onPressed: () => _run(context, demo: true),
-                  child: const Text('Watch a demo'),
+                  child: const T('Watch a demo'),
                 ),
               ],
             ),
@@ -373,7 +383,7 @@ class _RestScreenState extends State<RestScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              const Center(child: Eyebrow('REST', color: Luxe.gold)),
+              Center(child: Eyebrow(t('REST'), color: Luxe.gold)),
               const SizedBox(height: 16),
               Center(
                 child: Text(
@@ -382,7 +392,7 @@ class _RestScreenState extends State<RestScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-              const Center(child: Eyebrow('Next')),
+              Center(child: Eyebrow(t('Next'))),
               const SizedBox(height: 10),
               Center(child: Text(widget.next.name, style: Luxe.display(34))),
               const SizedBox(height: 12),
@@ -400,7 +410,7 @@ class _RestScreenState extends State<RestScreen> {
                     Icon(Icons.water_drop_outlined, color: Luxe.gold, size: 18),
                     SizedBox(width: 8),
                     Flexible(
-                      child: Text(
+                      child: T(
                         'Good moment for a few sips of water.',
                         style: TextStyle(color: Luxe.gold),
                       ),
@@ -411,12 +421,12 @@ class _RestScreenState extends State<RestScreen> {
               const Spacer(),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Skip rest'),
+                child: const T('Skip rest'),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('End program'),
+                child: const T('End program'),
               ),
             ],
           ),
@@ -476,7 +486,7 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
     final complete = results.length == widget.program.steps.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.program.name.toUpperCase()),
+        title: Text(widget.program.title.toUpperCase()),
         automaticallyImplyLeading: false,
       ),
       body: ListView(
@@ -485,7 +495,7 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Luxe.gutter, 16, Luxe.gutter, 0),
             child: Text(
-              complete ? 'Program\ncomplete.' : 'Well done.',
+              complete ? t('Program\ncomplete.') : t('Well done.'),
               style: Luxe.display(52, height: 1.0),
             ),
           ),
@@ -495,16 +505,16 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
             child: Wrap(
               runSpacing: 22,
               children: [
-                _Stat('$reps', 'Reps'),
-                if (holdMs > 0) _Stat(formatClock(holdMs), 'Holds'),
-                _Stat(kcal.round().toString(), 'Calories'),
-                _Stat(formatClock(ms), 'Time'),
+                _Stat('$reps', t('Reps')),
+                if (holdMs > 0) _Stat(formatClock(holdMs), t('Holds')),
+                _Stat(kcal.round().toString(), t('Calories')),
+                _Stat(formatClock(ms), t('Time')),
                 if (_xp > 0) _Stat('+$_xp', 'XP'),
               ],
             ),
           ),
           if (_badges.isNotEmpty) ...[
-            const SectionTitle('New badges'),
+            SectionTitle(t('New badges')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
               child: Text(
@@ -513,7 +523,7 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
               ),
             ),
           ],
-          const SectionTitle('Movements'),
+          SectionTitle(t('Movements')),
           for (final r in results)
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -554,7 +564,7 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
             child: FilledButton(
               onPressed: () =>
                   Navigator.of(context).popUntil((route) => route.isFirst),
-              child: const Text('Done'),
+              child: const T('Done'),
             ),
           ),
         ],

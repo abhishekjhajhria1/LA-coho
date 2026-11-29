@@ -14,6 +14,7 @@ import '../workout/workout_controller.dart';
 import 'community/crew_view.dart';
 import 'share_card_screen.dart';
 import 'workout_screen.dart';
+import '../l10n/i18n.dart';
 
 /// End-of-workout report: the result, rewards, detail, coaching and sharing.
 class SummaryScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
     if (!mounted) return;
     setState(() => _refuelSet = true);
-    showLuxeToast(context, "We'll remind you in 45 minutes.");
+    showLuxeToast(context, t("We'll remind you in 45 minutes."));
   }
 
   void _again() {
@@ -99,10 +100,16 @@ class _SummaryScreenState extends State<SummaryScreen> {
     if (!mounted) return;
     final what = r.info.isTimed
         ? '${formatClock(r.holdMs)} ${r.info.name}'
-        : '${r.reps} ${r.info.name}${r.summary.averageQuality > 0 ? ' (form ${r.summary.averageQuality.round()})' : ''}';
+        : r.summary.averageQuality > 0
+        ? tf('{0} {1} (form {2})', [
+            r.reps,
+            r.info.name,
+            r.summary.averageQuality.round(),
+          ])
+        : '${r.reps} ${r.info.name}';
     await shareCrewCode(
       context,
-      message: 'I just did $what on RepUp.',
+      message: tf('I just did {0} on RepUp.', [what]),
       code: code,
     );
     if (mounted) setState(() => _sharedWithCrew = true);
@@ -121,22 +128,23 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
     final stats = <(String, String)>[
       if (timed)
-        ('Best hold', formatClock(s.bestHoldMs))
+        (t('Best hold'), formatClock(s.bestHoldMs))
       else ...[
-        ('Full range', '${s.fullRangeReps}'),
-        ('Partials', '${s.partialReps}'),
+        (t('Full range'), '${s.fullRangeReps}'),
+        (t('Partials'), '${s.partialReps}'),
         if (hasReps)
           (
-            'Lower · lift',
+            t('Lower · lift'),
             '${formatSeconds(s.averageOutMs)} · ${formatSeconds(s.averageReturnMs)}',
           ),
-        if (hasReps) ('Range', '${s.averageRangePct.round()}%'),
+        if (hasReps) (t('Range'), '${s.averageRangePct.round()}%'),
       ],
       if (info.countsPerSide && (s.leftReps + s.rightReps) > 0)
-        ('Left · right', '${s.leftReps} · ${s.rightReps}'),
-      ('Calories', '${r.calories.round()}'),
-      ('Time', formatClock(r.durationMs)),
-      if (hr != null) ('Heart rate', '${hr.averageBpm.round()} · ${hr.maxBpm}'),
+        (t('Left · right'), '${s.leftReps} · ${s.rightReps}'),
+      (t('Calories'), '${r.calories.round()}'),
+      (t('Time'), formatClock(r.durationMs)),
+      if (hr != null)
+        (t('Heart rate'), '${hr.averageBpm.round()} · ${hr.maxBpm}'),
     ];
 
     return Scaffold(
@@ -145,7 +153,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
         title: Text(info.name.toUpperCase()),
         actions: [
           IconButton(
-            tooltip: 'Done',
+            tooltip: t('Done'),
             onPressed: () =>
                 Navigator.of(context).popUntil((route) => route.isFirst),
             icon: const Icon(Icons.close_rounded),
@@ -160,7 +168,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Eyebrow('Session complete'),
+                Eyebrow(t('Session complete')),
                 const SizedBox(height: 12),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -177,7 +185,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 14),
                       child: Text(
-                        timed ? 'held' : 'reps',
+                        timed ? t('held') : t('reps'),
                         style: Luxe.display(28, color: Luxe.stone),
                       ),
                     ),
@@ -221,7 +229,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               ),
             ),
           ],
-          const SectionTitle('Detail'),
+          SectionTitle(t('Detail')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
             child: Wrap(
@@ -236,7 +244,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ),
           ),
           if (r.blockResults.length > 1) ...[
-            SectionTitle(r.plan.blocks == r.plan.sets ? 'Sets' : 'Rounds'),
+            SectionTitle(
+              r.plan.blocks == r.plan.sets ? t('Sets') : t('Rounds'),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
               child: Wrap(
@@ -263,21 +273,21 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ),
           ],
           if (s.repQualities.isNotEmpty) ...[
-            const SectionTitle('Form, rep by rep'),
+            SectionTitle(t('Form, rep by rep')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
               child: _QualityBars(values: s.repQualities),
             ),
           ],
           if (hr != null && hr.zoneMs.any((z) => z > 0)) ...[
-            const SectionTitle('Heart-rate zones'),
+            SectionTitle(t('Heart-rate zones')),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
               child: _ZoneBars(zoneMs: hr.zoneMs),
             ),
           ],
           if (s.issues.isNotEmpty) ...[
-            const SectionTitle('What the coach noticed'),
+            SectionTitle(t('What the coach noticed')),
             for (final issue in s.issues)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -310,7 +320,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               ),
           ],
           if (s.tips.isNotEmpty) ...[
-            const SectionTitle('For next time'),
+            SectionTitle(t('For next time')),
             for (final tip in s.tips)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -342,7 +352,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
           if (widget.demo)
             const Padding(
               padding: EdgeInsets.fromLTRB(Luxe.gutter, 16, Luxe.gutter, 0),
-              child: Text(
+              child: T(
                 'A demo with a synthetic athlete: not saved, and earns no XP.',
                 style: TextStyle(color: Luxe.ash, fontSize: 12),
               ),
@@ -355,7 +365,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               children: [
                 FilledButton(
                   onPressed: _shareCard,
-                  child: const Text('Create share card'),
+                  child: const T('Create share card'),
                 ),
                 if (!widget.demo && (r.reps > 0 || r.holdMs > 0)) ...[
                   const SizedBox(height: 12),
@@ -364,24 +374,18 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     onPressed: _shareWithCrew,
                     child: Text(
                       _sharedWithCrew
-                          ? 'Sent to your crew'
-                          : 'Send to a friend',
+                          ? t('Sent to your crew')
+                          : t('Send to a friend'),
                     ),
                   ),
                 ],
                 const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: _again,
-                  child: const Text('Go again'),
-                ),
+                OutlinedButton(onPressed: _again, child: const T('Go again')),
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: () =>
                       Navigator.of(context).popUntil((route) => route.isFirst),
-                  child: const Text(
-                    'Done',
-                    style: TextStyle(color: Luxe.stone),
-                  ),
+                  child: const T('Done', style: TextStyle(color: Luxe.stone)),
                 ),
               ],
             ),
@@ -413,11 +417,11 @@ class _RecoveryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(child: Eyebrow('Recovery')),
+              Expanded(child: Eyebrow(t('Recovery'))),
               const Icon(Icons.water_drop_outlined, color: Luxe.gold, size: 18),
               const SizedBox(width: 6),
               Text(
-                '${advice.waterMl} ml',
+                tf('{0} ml', [advice.waterMl]),
                 style: Luxe.display(22, color: Luxe.gold),
               ),
             ],
@@ -445,7 +449,7 @@ class _RecoveryCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    reminderSet ? 'Reminder set' : 'Remind me to refuel',
+                    reminderSet ? t('Reminder set') : t('Remind me to refuel'),
                     style: const TextStyle(
                       color: Luxe.gold,
                       fontWeight: FontWeight.w500,
@@ -464,9 +468,12 @@ class _RecoveryCard extends StatelessWidget {
 String recordLabel(PersonalRecord r) {
   final name = exerciseName(r.exercise);
   return switch (r.kind) {
-    RecordKind.mostReps => 'Most $name reps: ${r.value.round()}',
-    RecordKind.longestHold => 'Longest $name: ${formatClock(r.value.round())}',
-    RecordKind.bestForm => 'Best $name form: ${r.value.round()}%',
+    RecordKind.mostReps => tf('Most {0} reps: {1}', [name, r.value.round()]),
+    RecordKind.longestHold => tf('Longest {0}: {1}', [
+      name,
+      formatClock(r.value.round()),
+    ]),
+    RecordKind.bestForm => tf('Best {0} form: {1}%', [name, r.value.round()]),
   };
 }
 
@@ -500,7 +507,7 @@ class _RewardsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
-                    '${rewards.streakDays}-day streak',
+                    tp(rewards.streakDays, '{0}-day streak', '{0}-day streak'),
                     style: const TextStyle(color: Luxe.stone, fontSize: 13),
                   ),
                 ),
@@ -508,13 +515,16 @@ class _RewardsCard extends StatelessWidget {
           ),
           if (rewards.newLevel != null) ...[
             const SizedBox(height: 14),
-            Text('Level ${rewards.newLevel} reached.', style: Luxe.display(24)),
+            Text(
+              tf('Level {0} reached.', [rewards.newLevel]),
+              style: Luxe.display(24),
+            ),
           ],
           for (final r in rewards.newRecords) ...[
             const SizedBox(height: 12),
             Row(
               children: [
-                const Eyebrow('Record', color: Luxe.gold),
+                Eyebrow(t('Record'), color: Luxe.gold),
                 const SizedBox(width: 12),
                 Expanded(child: Text(recordLabel(r))),
               ],
@@ -625,7 +635,7 @@ class _QualityBars extends StatelessWidget {
                 SizedBox(
                   width: slot,
                   child: Tooltip(
-                    message: 'Rep ${i + 1}: $v',
+                    message: tf('Rep {0}: {1}', [i + 1, v]),
                     child: Center(
                       child: Container(
                         width: bar,

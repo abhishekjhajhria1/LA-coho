@@ -1,5 +1,17 @@
 import 'dart:ui' show Locale, PlatformDispatcher;
 
+import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:material_ui/material_ui.dart'
+    show
+        BuildContext,
+        StatelessWidget,
+        Text,
+        TextAlign,
+        TextOverflow,
+        TextStyle,
+        Widget;
+
 import '../rust/api/i18n.dart' as engine;
 import 'strings.g.dart';
 
@@ -78,5 +90,61 @@ String tf(String template, List<Object?> args) {
   return s;
 }
 
-/// "1 day" / "3 days" style plurals: [one] and [many] are templates with {0}.
-String tp(int n, String one, String many) => tf(n == 1 ? one : many, [n]);
+/// "1 day" / "3 days" style plurals: [one] and [many] are templates where
+/// {0} is [n]; [more] fills {1}, {2}…
+String tp(int n, String one, String many, [List<Object?> more = const []]) =>
+    tf(n == 1 ? one : many, [n, ...more]);
+
+bool _dateSymbolsLoaded = false;
+
+String get _dateLocale {
+  if (!_dateSymbolsLoaded) {
+    // Loads the bundled date names for every locale; synchronous despite
+    // the Future.
+    initializeDateFormatting();
+    _dateSymbolsLoaded = true;
+  }
+  return _current.name;
+}
+
+/// "Monday, 3 March" in the current language.
+String formatDayDate(DateTime d) => DateFormat.MMMMEEEEd(_dateLocale).format(d);
+
+/// "Mon, 3 Mar 18:30" in the current language.
+String formatShortDateTime(DateTime d) =>
+    DateFormat.MMMEd(_dateLocale).add_Hm().format(d);
+
+/// "3 Mar 2026" in the current language.
+String formatDate(DateTime d) => DateFormat.yMMMd(_dateLocale).format(d);
+
+/// A [Text] that shows [en] in the current language.
+///
+/// Const-friendly: `const T('Save')` stays const, and translates when built.
+class T extends StatelessWidget {
+  const T(
+    this.en, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.maxLines,
+    this.overflow,
+    this.softWrap,
+  });
+
+  final String en;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final bool? softWrap;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    t(en),
+    style: style,
+    textAlign: textAlign,
+    maxLines: maxLines,
+    overflow: overflow,
+    softWrap: softWrap,
+  );
+}

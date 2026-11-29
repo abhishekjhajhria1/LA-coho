@@ -295,16 +295,16 @@ List<PlannedReminder> planReminders(
     }
 
     if (s.meals) {
-      for (final (minute, name) in [
-        (s.breakfast, t('Breakfast')),
-        (s.lunch, t('Lunch')),
-        (s.dinner, t('Dinner')),
+      for (final (minute, title) in [
+        (s.breakfast, t('Breakfast time')),
+        (s.lunch, t('Lunch time')),
+        (s.dinner, t('Dinner time')),
       ]) {
         final when = at(minute);
         add(
           when,
           ReminderKind.meal,
-          tf('{0} time', [name]),
+          title,
           nearWorkout(when, const Duration(hours: 2))
               ? t(
                   'Make it protein-rich to help your muscles recover from today’s workout.',

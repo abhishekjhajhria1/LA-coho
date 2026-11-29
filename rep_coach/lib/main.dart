@@ -15,6 +15,7 @@ import 'src/services/profile_store.dart';
 import 'src/services/reminders.dart';
 import 'src/services/voice_coach.dart';
 import 'src/ui/luxe.dart';
+import 'src/l10n/i18n.dart';
 
 Future<void> main() async {
   runZonedGuarded(_start, (error, stack) {
@@ -79,11 +80,11 @@ class StartupErrorApp extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Eyebrow('Something went wrong', color: Luxe.ember),
+                  Eyebrow(t('Something went wrong'), color: Luxe.ember),
                   const SizedBox(height: 14),
-                  Text('RepUp couldn\'t start.', style: Luxe.display(38)),
+                  T('RepUp couldn\'t start.', style: Luxe.display(38)),
                   const SizedBox(height: 12),
-                  const Text(
+                  const T(
                     'Something on this device stopped the app from starting. '
                     'Please copy the details below and send them to us.',
                     style: TextStyle(color: Luxe.stone, height: 1.45),
@@ -105,9 +106,9 @@ class StartupErrorApp extends StatelessWidget {
                   FilledButton(
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: details));
-                      if (context.mounted) showLuxeToast(context, 'Copied');
+                      if (context.mounted) showLuxeToast(context, t('Copied'));
                     },
-                    child: const Text('Copy details'),
+                    child: const T('Copy details'),
                   ),
                 ],
               ),

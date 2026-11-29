@@ -8,6 +8,7 @@ import 'package:rep_coach/src/services/crew.dart';
 import 'package:rep_coach/src/services/history_store.dart';
 import 'package:rep_coach/src/services/permissions.dart';
 import 'package:rep_coach/src/services/profile_store.dart';
+import 'package:rep_coach/src/services/reminders.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
 
 import 'test_helpers.dart';
@@ -27,12 +28,14 @@ void main() {
     phone(tester);
     final permissions = FakePermissions();
     final store = MemoryProfileStore();
+    final notifications = FakeNotificationScheduler();
     final services = AppServices(
       history: MemoryHistoryStore(),
       createVoice: VoiceCoach.silent,
       cameraAvailable: false,
       profileStore: store,
       permissions: permissions,
+      notifications: notifications,
     );
     await services.init();
     await tester.pumpWidget(RepUpApp(services: services));
@@ -57,11 +60,26 @@ void main() {
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
 
+    // Reminders: allowed, which turns on water and workout reminders.
+    expect(find.text('Little nudges,\nright on time.'), findsOneWidget);
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+
     await tester.enterText(find.byKey(const Key('onboarding-name')), 'Alice');
     await tester.tap(find.text('Enter RepUp'));
     await tester.pumpAndSettle();
 
-    expect(permissions.requested, [AppPermission.camera]);
+    expect(permissions.requested, [
+      AppPermission.camera,
+      AppPermission.notifications,
+    ]);
+    expect(services.reminders.settings.water, isTrue);
+    expect(services.reminders.settings.workout, isTrue);
+    expect(services.reminders.settings.meals, isFalse);
+    expect(
+      notifications.scheduled.map((r) => r.kind).toSet(),
+      containsAll([ReminderKind.water, ReminderKind.workout]),
+    );
     expect((await store.load()).onboarded, isTrue);
     expect((await store.load()).name, 'Alice');
     expect(find.byKey(const Key('quick-start')), findsOneWidget);

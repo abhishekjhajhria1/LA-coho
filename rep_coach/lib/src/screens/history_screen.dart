@@ -5,18 +5,9 @@ import '../rust/api/exercises.dart';
 import '../services/history_store.dart';
 import '../util/exercise_ui.dart';
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-String formatWhen(DateTime t) {
-  final hh = t.hour.toString().padLeft(2, '0');
-  final mm = t.minute.toString().padLeft(2, '0');
-  return '${_weekdays[t.weekday - 1]} ${t.day} ${_months[t.month - 1]}, $hh:$mm';
-}
+String formatWhen(DateTime when) => formatShortDateTime(when);
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -44,16 +35,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear history?'),
-        content: const Text('This deletes all saved workouts on this device.'),
+        title: const T('Clear history?'),
+        content: const T('This deletes all saved workouts on this device.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const T('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
+            child: const T('Clear'),
           ),
         ],
       ),
@@ -69,11 +60,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final records = _records;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('HISTORY'),
+        title: const T('HISTORY'),
         actions: [
           if (records != null && records.isNotEmpty)
             IconButton(
-              tooltip: 'Clear history',
+              tooltip: t('Clear history'),
               icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _clear,
             ),
@@ -84,7 +75,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         [] => const Center(
           child: Padding(
             padding: EdgeInsets.all(32),
-            child: Text(
+            child: T(
               'No workouts yet.\nFinish a set with the camera and it will '
               'show up here.',
               textAlign: TextAlign.center,
@@ -113,8 +104,8 @@ class _RecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final info = exerciseInfo(kind: record.exercise);
     final main = info.isTimed
-        ? '${formatClock(record.holdMs)} hold'
-        : '${record.reps} reps';
+        ? tf('{0} hold', [formatClock(record.holdMs)])
+        : tf('{0} reps', [record.reps]);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: Luxe.gutter,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../services/permissions.dart';
 import 'luxe.dart';
+import '../l10n/i18n.dart';
 
 class PermissionCopy {
   const PermissionCopy({
@@ -20,39 +21,45 @@ class PermissionCopy {
 }
 
 PermissionCopy permissionCopy(AppPermission permission) => switch (permission) {
-  AppPermission.camera => const PermissionCopy(
+  AppPermission.camera => PermissionCopy(
     icon: Icons.videocam_outlined,
-    title: 'Your camera,\nyour coach.',
-    message:
-        'RepUp watches your movement to count every rep and refine your form. '
-        'Frames are analysed on this phone and never recorded, stored or sent.',
-    allow: 'Allow camera',
-    blocked:
-        'Camera access is turned off for RepUp. Turn it on in Settings to '
-        'count reps with the camera.',
+    title: t('Your camera,\nyour coach.'),
+    message: t(
+      'RepUp watches your movement to count every rep and refine your form. '
+      'Frames are analysed on this phone and never recorded, stored or sent.',
+    ),
+    allow: t('Allow camera'),
+    blocked: t(
+      'Camera access is turned off for RepUp. Turn it on in Settings to '
+      'count reps with the camera.',
+    ),
   ),
-  AppPermission.notifications => const PermissionCopy(
+  AppPermission.notifications => PermissionCopy(
     icon: Icons.notifications_none_rounded,
-    title: 'Little nudges,\nright on time.',
-    message:
-        'Reminders to drink water, eat well, move during long days and keep '
-        'your training going. Planned on this phone, never sent from a server.',
-    allow: 'Allow notifications',
-    blocked:
-        'Notifications are turned off for RepUp. Turn them on in Settings to '
-        'get reminders.',
+    title: t('Little nudges,\nright on time.'),
+    message: t(
+      'Reminders to drink water, eat well, move during long days and keep '
+      'your training going. Planned on this phone, never sent from a server.',
+    ),
+    allow: t('Allow notifications'),
+    blocked: t(
+      'Notifications are turned off for RepUp. Turn them on in Settings to '
+      'get reminders.',
+    ),
   ),
-  AppPermission.bluetooth => const PermissionCopy(
+  AppPermission.bluetooth => PermissionCopy(
     icon: Icons.bluetooth_rounded,
-    title: 'Your crew,\nin the room.',
-    message:
-        'When friends are near, RepUp syncs challenges and progress directly '
-        'between phones over Bluetooth, and reads heart-rate straps. '
-        'No accounts, no cloud.',
-    allow: 'Allow Bluetooth',
-    blocked:
-        'Bluetooth ("Nearby devices") is turned off for RepUp. Turn it on in '
-        'Settings to sync with friends nearby.',
+    title: t('Your crew,\nin the room.'),
+    message: t(
+      'When friends are near, RepUp syncs challenges and progress directly '
+      'between phones over Bluetooth, and reads heart-rate straps. '
+      'No accounts, no cloud.',
+    ),
+    allow: t('Allow Bluetooth'),
+    blocked: t(
+      'Bluetooth ("Nearby devices") is turned off for RepUp. Turn it on in '
+      'Settings to sync with friends nearby.',
+    ),
   ),
 };
 
@@ -86,7 +93,7 @@ Future<bool> ensurePermission(
         Builder(
           builder: (sheet) => TextButton(
             onPressed: () => Navigator.pop(sheet, false),
-            child: const Text('Not now', style: TextStyle(color: Luxe.stone)),
+            child: const T('Not now', style: TextStyle(color: Luxe.stone)),
           ),
         ),
       ],
@@ -98,20 +105,20 @@ Future<bool> ensurePermission(
   if (access == Access.blocked && context.mounted) {
     final open = await showLuxeSheet<bool>(
       context,
-      title: 'Turn it on\nin Settings.',
+      title: t('Turn it on\nin Settings.'),
       message: copy.blocked,
       children: [
         Builder(
           builder: (sheet) => FilledButton(
             onPressed: () => Navigator.pop(sheet, true),
-            child: const Text('Open Settings'),
+            child: const T('Open Settings'),
           ),
         ),
         const SizedBox(height: 8),
         Builder(
           builder: (sheet) => TextButton(
             onPressed: () => Navigator.pop(sheet, false),
-            child: const Text('Not now', style: TextStyle(color: Luxe.stone)),
+            child: const T('Not now', style: TextStyle(color: Luxe.stone)),
           ),
         ),
       ],

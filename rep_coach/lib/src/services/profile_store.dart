@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../rust/api/health.dart' as health;
 import '../rust/api/types.dart';
+import '../l10n/i18n.dart';
 
 /// Personal details used for calories, heart-rate zones and the crew. Stored
 /// only on this phone.
@@ -48,7 +49,7 @@ class UserProfile {
   int get maxHr => maxHrOverride ?? health.maxHeartRate(age: age);
 
   /// The name friends see, or a neutral default.
-  String get displayName => name.trim().isEmpty ? 'You' : name.trim();
+  String get displayName => name.trim().isEmpty ? t('You') : name.trim();
 
   UserProfile copyWith({
     String? name,

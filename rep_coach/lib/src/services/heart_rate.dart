@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../rust/api/health.dart';
+import '../l10n/i18n.dart';
 
 enum HrConnection { disconnected, scanning, connecting, connected, unavailable }
 
@@ -78,7 +79,7 @@ class BleHeartRateMonitor extends HeartRateMonitor {
       _scanSub = UniversalBle.scanStream.listen((d) {
         final name = (d.name?.isNotEmpty ?? false)
             ? d.name!
-            : 'Heart rate sensor';
+            : t('Heart rate sensor');
         _devices.removeWhere((x) => x.id == d.deviceId);
         _devices.add(
           HrDevice(id: d.deviceId, name: name, rssi: d.rssi ?? -100),
@@ -191,10 +192,10 @@ class SimulatedHeartRateMonitor extends HeartRateMonitor {
   @override
   int? get bpm => _on ? _current.round() : null;
   @override
-  String? get deviceName => _on ? 'Simulated sensor' : null;
+  String? get deviceName => _on ? t('Simulated sensor') : null;
   @override
-  List<HrDevice> get devices => const [
-    HrDevice(id: 'sim', name: 'Simulated sensor', rssi: -40),
+  List<HrDevice> get devices => [
+    HrDevice(id: 'sim', name: t('Simulated sensor'), rssi: -40),
   ];
 
   @override

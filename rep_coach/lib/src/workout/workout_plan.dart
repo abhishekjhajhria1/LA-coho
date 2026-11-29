@@ -1,4 +1,5 @@
 import '../rust/api/types.dart';
+import '../l10n/i18n.dart';
 
 enum WorkoutMode {
   /// Hit a rep (or seconds) target, optionally for several sets with rest.
@@ -67,20 +68,23 @@ class WorkoutPlan {
   };
 
   String describe(ExerciseInfo info) {
-    final unit = info.isTimed ? 's' : ' reps';
+    final amount = info.isTimed ? '${target}s' : tf('{0} reps', [target]);
     return switch (mode) {
       WorkoutMode.target =>
         sets > 1
-            ? '$sets × $target$unit · ${restSeconds}s rest'
-            : '$target$unit',
+            ? tf('{0} × {1} · {2}s rest', [sets, amount, restSeconds])
+            : amount,
       WorkoutMode.amrap => 'AMRAP · ${_clock(timeCapSeconds)}',
-      WorkoutMode.tabata =>
-        'Tabata · $rounds × ${workSeconds}s on / ${roundRestSeconds}s off',
+      WorkoutMode.tabata => tf('Tabata · {0} × {1}s on / {2}s off', [
+        rounds,
+        workSeconds,
+        roundRestSeconds,
+      ]),
     };
   }
 
   static String _clock(int s) => s >= 60
-      ? '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} min'
+      ? tf('{0} min', ['${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}'])
       : '${s}s';
 }
 

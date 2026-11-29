@@ -7,6 +7,7 @@ import 'home_screen.dart';
 import 'onboarding_screen.dart';
 import 'profile_screen.dart';
 import 'progress_screen.dart';
+import '../l10n/i18n.dart';
 
 /// Onboarding on first launch, then Train · Crew · Progress · You.
 class AppShell extends StatefulWidget {
@@ -17,7 +18,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  late int _index = Services.of(context).shellTab;
   // Bumped when a tab is re-selected so it can refresh its data.
   final _refresh = List.generate(4, (_) => ValueNotifier(0));
 
@@ -31,6 +32,7 @@ class _AppShellState extends State<AppShell> {
 
   void _select(int i) {
     _refresh[i].value++;
+    Services.of(context).shellTab = i;
     setState(() => _index = i);
   }
 
@@ -54,11 +56,15 @@ class _AppShellState extends State<AppShell> {
           bottomNavigationBar: _LuxeNavBar(
             index: _index,
             onSelect: _select,
-            items: const [
-              (Icons.radio_button_unchecked, Icons.adjust_rounded, 'Train'),
-              (Icons.people_outline_rounded, Icons.people_rounded, 'Crew'),
-              (Icons.show_chart_rounded, Icons.show_chart_rounded, 'Progress'),
-              (Icons.person_outline_rounded, Icons.person_rounded, 'You'),
+            items: [
+              (Icons.radio_button_unchecked, Icons.adjust_rounded, t('Train')),
+              (Icons.people_outline_rounded, Icons.people_rounded, t('Crew')),
+              (
+                Icons.show_chart_rounded,
+                Icons.show_chart_rounded,
+                t('Progress'),
+              ),
+              (Icons.person_outline_rounded, Icons.person_rounded, t('You')),
             ],
           ),
         );

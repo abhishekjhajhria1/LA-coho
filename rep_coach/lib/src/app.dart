@@ -55,6 +55,9 @@ class AppServices {
   final HistoryStore history;
   final VoiceCoach Function() createVoice;
 
+  /// The selected tab, kept across the rebuild after a language change.
+  int shellTab = 0;
+
   /// False in tests / environments without a camera: workouts use demo mode.
   final bool cameraAvailable;
   final ProfileStore profileStore;
@@ -109,8 +112,19 @@ class AppServices {
   Future<void> init() async {
     await user.load();
     applyLanguage();
+    user
+      ..removeListener(_followLanguage)
+      ..addListener(_followLanguage);
     await crew.load();
     await reminders.load();
+    unawaited(replanReminders());
+  }
+
+  /// Switches language as soon as the profile changes (before the next
+  /// frame) and re-words pending reminders.
+  void _followLanguage() {
+    if (AppLanguage.resolve(user.profile.language) == currentLanguage) return;
+    applyLanguage();
     unawaited(replanReminders());
   }
 

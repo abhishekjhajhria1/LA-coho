@@ -6,6 +6,8 @@ import 'package:rep_coach/src/rust/api/types.dart';
 import 'package:rep_coach/src/screens/programs.dart';
 import 'package:rep_coach/src/screens/summary_screen.dart';
 import 'package:rep_coach/src/services/history_store.dart';
+import 'package:rep_coach/src/services/permissions.dart';
+import 'package:rep_coach/src/services/reminders.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
 import 'package:rep_coach/src/widgets/share_card.dart';
 import 'package:rep_coach/src/workout/workout_controller.dart';
@@ -63,6 +65,10 @@ void main() {
 
     expect(find.byKey(const Key('rewards-card')), findsOneWidget);
     expect(find.textContaining('XP'), findsWidgets);
+    // A short set: water, no meal needed.
+    expect(find.byKey(const Key('recovery-card')), findsOneWidget);
+    expect(find.text('A glass of water will do.'), findsOneWidget);
+    expect(find.byKey(const Key('refuel-remind')), findsNothing);
     expect(find.text('First Rep'), findsOneWidget);
     final saved = await history.load();
     expect(saved.single.reps, 3);
@@ -115,5 +121,68 @@ void main() {
     expect(find.textContaining('AMRAP'), findsWidgets);
     expect(find.text('Watch a demo'), findsOneWidget);
     expect(program.estimatedMinutes, greaterThan(3));
+  });
+
+  testWidgets('after a long workout you can ask to be reminded to eat', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    final short = (await tester.runAsync(squatResult))!;
+    final result = WorkoutResult(
+      info: short.info,
+      plan: short.plan,
+      summary: short.summary,
+      reps: short.reps,
+      holdMs: short.holdMs,
+      blockResults: short.blockResults,
+      durationMs: 32 * 60000,
+      startedAt: short.startedAt,
+      heartRate: null,
+      calories: 260,
+      bestPose: short.bestPose,
+    );
+    final permissions = FakePermissions();
+    final scheduler = FakeNotificationScheduler();
+    final services = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+      cameraAvailable: false,
+      permissions: permissions,
+      notifications: scheduler,
+    );
+    await services.init();
+    await tester.pumpWidget(
+      Services(
+        services: services,
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: SummaryScreen(result: result, demo: false, voiceEnabled: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Refuel within the hour.'), findsOneWidget);
+    expect(find.text('300 ml'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('refuel-remind')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('refuel-remind')));
+    await tester.pumpAndSettle();
+    // Explained first, then the system prompt.
+    await tester.tap(find.byKey(const Key('permission-allow')));
+    await tester.pumpAndSettle();
+
+    expect(permissions.requested, [AppPermission.notifications]);
+    final at = services.reminders.settings.refuelAt;
+    expect(at, isNotNull);
+    expect(at!.difference(DateTime.now()).inMinutes, inInclusiveRange(43, 45));
+    expect(
+      scheduler.scheduled.where((r) => r.kind == ReminderKind.refuel),
+      hasLength(1),
+    );
+    expect(find.text('Reminder set'), findsOneWidget);
   });
 }

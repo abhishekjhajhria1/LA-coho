@@ -6,6 +6,7 @@ import '../util/exercise_ui.dart';
 import 'history_screen.dart';
 import 'summary_screen.dart' show recordLabel;
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
 /// Levels, streaks, badges, personal records and history.
 class ProgressScreen extends StatefulWidget {
@@ -56,7 +57,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 48),
                 children: [
-                  const PageHeader(eyebrow: 'Progress', title: 'Your record.'),
+                  PageHeader(eyebrow: t('Progress'), title: t('Your record.')),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: Luxe.gutter,
@@ -71,33 +72,33 @@ class _ProgressScreenState extends State<ProgressScreen> {
                     child: Wrap(
                       runSpacing: 24,
                       children: [
-                        _StatBox('${r.currentStreakDays}', 'Day streak'),
-                        _StatBox('${r.totalReps}', 'Total reps'),
-                        _StatBox('${r.totalWorkouts}', 'Workouts'),
+                        _StatBox('${r.currentStreakDays}', t('Day streak')),
+                        _StatBox('${r.totalReps}', t('Total reps')),
+                        _StatBox('${r.totalWorkouts}', t('Workouts')),
                         _StatBox(
                           '${r.badges.where((b) => b.unlocked).length}/${r.badges.length}',
-                          'Badges',
+                          t('Badges'),
                         ),
-                        _StatBox(formatClock(r.totalHoldMs), 'Time holding'),
+                        _StatBox(formatClock(r.totalHoldMs), t('Time holding')),
                         _StatBox(
                           r.totalCalories.round().toString(),
-                          'Calories',
+                          t('Calories'),
                         ),
                       ],
                     ),
                   ),
-                  const SectionTitle('This week'),
+                  SectionTitle(t('This week')),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: Luxe.gutter,
                     ),
                     child: _WeekChart(values: r.last7DaysReps),
                   ),
-                  const SectionTitle('Personal records'),
+                  SectionTitle(t('Personal records')),
                   if (r.records.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: Luxe.gutter),
-                      child: Text(
+                      child: T(
                         'Finish a workout to set your first records.',
                         style: TextStyle(color: Luxe.ash),
                       ),
@@ -121,7 +122,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                           ],
                         ),
                       ),
-                  const SectionTitle('Badges'),
+                  SectionTitle(t('Badges')),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: Luxe.gutter,
@@ -144,7 +145,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   const SizedBox(height: 16),
                   LuxeRow(
                     leading: Icons.history_rounded,
-                    title: 'Workout history',
+                    title: t('Workout history'),
                     showChevron: true,
                     onTap: () async {
                       await Navigator.of(context).push(
@@ -191,7 +192,7 @@ class _LevelCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Eyebrow('Level'),
+                      Eyebrow(t('Level')),
                       const SizedBox(height: 6),
                       Text(r.levelName, style: Luxe.display(28)),
                     ],
@@ -204,7 +205,11 @@ class _LevelCard extends StatelessWidget {
           HairlineProgress(value: frac),
           const SizedBox(height: 10),
           Text(
-            '${r.xpIntoLevel} of ${r.xpForNextLevel} XP to level ${r.level + 1}',
+            tf('{0} of {1} XP to level {2}', [
+              r.xpIntoLevel,
+              r.xpForNextLevel,
+              r.level + 1,
+            ]),
             style: const TextStyle(color: Luxe.stone, fontSize: 13),
           ),
         ],

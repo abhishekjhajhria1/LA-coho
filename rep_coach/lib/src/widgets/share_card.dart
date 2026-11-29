@@ -7,6 +7,7 @@ import '../rust/api/types.dart';
 import '../ui/luxe.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
+import '../l10n/i18n.dart';
 
 enum ShareCardStyle { noir, ivory, mono }
 
@@ -90,13 +91,13 @@ class ShareCard extends StatelessWidget {
     );
 
     final stats = <(String, String)>[
-      if (!timed && s.reps > 0) ('FORM', '${quality.round()}'),
-      ('KCAL', r.calories.round().toString()),
-      if (hr != null) ('AVG HR', hr.averageBpm.round().toString()),
+      if (!timed && s.reps > 0) (t('FORM'), '${quality.round()}'),
+      (t('KCAL'), r.calories.round().toString()),
+      if (hr != null) (t('AVG HR'), hr.averageBpm.round().toString()),
       if (timed)
-        ('BEST', formatClock(s.bestHoldMs))
+        (t('BEST'), formatClock(s.bestHoldMs))
       else
-        ('FULL RANGE', '${s.fullRangeReps}'),
+        (t('FULL RANGE'), '${s.fullRangeReps}'),
     ];
 
     return SizedBox.fromSize(
@@ -137,7 +138,10 @@ class ShareCard extends StatelessWidget {
                       ),
                       const Spacer(),
                       if (streak > 1)
-                        Text('$streak-DAY STREAK', style: label()),
+                        Text(
+                          tp(streak, '{0}-DAY STREAK', '{0}-DAY STREAK'),
+                          style: label(),
+                        ),
                     ],
                   ),
                   SizedBox(height: story ? 64 : 18),
@@ -148,7 +152,7 @@ class ShareCard extends StatelessWidget {
                     style: serif(story ? 150 : 96).copyWith(letterSpacing: -4),
                   ),
                   const SizedBox(height: 6),
-                  Text(timed ? 'HELD' : 'REPS', style: label()),
+                  Text(timed ? t('HELD') : t('REPS'), style: label()),
                   if (!timed && s.reps > 0) ...[
                     const SizedBox(height: 18),
                     Text(
@@ -162,7 +166,7 @@ class ShareCard extends StatelessWidget {
                   const Spacer(),
                   if (records.isNotEmpty || badges.isNotEmpty) ...[
                     if (records.isNotEmpty)
-                      Text('PERSONAL RECORD', style: label(c.accent)),
+                      T('PERSONAL RECORD', style: label(c.accent)),
                     for (final b in badges.take(2))
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -210,13 +214,7 @@ class ShareCard extends StatelessWidget {
     );
   }
 
-  static String _date(DateTime t) {
-    const months = [
-      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', //
-      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-    ];
-    return '${t.day} ${months[t.month - 1]} ${t.year}';
-  }
+  static String _date(DateTime day) => formatDate(day).toUpperCase();
 }
 
 /// Fine-line drawing of a pose, scaled to fit without distortion.

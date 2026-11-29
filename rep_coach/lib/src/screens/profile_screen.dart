@@ -79,9 +79,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                   : null,
               onTap: () async {
                 Navigator.pop(sheet);
+                // The app, engine and reminders follow (see AppServices).
                 await services.user.update(p.copyWith(language: code));
-                // Reminder texts follow the language.
-                await services.replanReminders();
               },
             ),
           ),
@@ -93,27 +92,25 @@ class _ProfileScreenState extends State<ProfileScreen>
     final services = Services.of(context);
     final ok = await showLuxeSheet<bool>(
       context,
-      title: 'Erase everything?',
-      message:
-          'Your workouts, progress, badges and crew are deleted from this phone. '
-          'There is no copy anywhere else, so this cannot be undone.',
+      title: t('Erase everything?'),
+      message: t(
+        'Your workouts, progress, badges and crew are deleted from this phone. '
+        'There is no copy anywhere else, so this cannot be undone.',
+      ),
       children: [
         Builder(
           builder: (sheet) => FilledButton(
             key: const Key('erase-confirm'),
             style: FilledButton.styleFrom(backgroundColor: Luxe.ember),
             onPressed: () => Navigator.pop(sheet, true),
-            child: const Text('Erase all data'),
+            child: const T('Erase all data'),
           ),
         ),
         const SizedBox(height: 8),
         Builder(
           builder: (sheet) => TextButton(
             onPressed: () => Navigator.pop(sheet, false),
-            child: const Text(
-              'Keep my data',
-              style: TextStyle(color: Luxe.stone),
-            ),
+            child: const T('Keep my data', style: TextStyle(color: Luxe.stone)),
           ),
         ),
       ],
@@ -122,7 +119,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     await services.history.clear();
     await services.crew.erase();
     await services.user.update(const UserProfile(onboarded: true));
-    if (mounted) showLuxeToast(context, 'Everything has been erased.');
+    if (mounted) showLuxeToast(context, t('Everything has been erased.'));
   }
 
   @override
@@ -140,29 +137,34 @@ class _ProfileScreenState extends State<ProfileScreen>
             padding: const EdgeInsets.only(bottom: 48),
             children: [
               PageHeader(
-                eyebrow: 'You',
+                eyebrow: t('You'),
                 title: p.name.trim().isEmpty
-                    ? 'Your profile.'
+                    ? t('Your profile.')
                     : '${p.name.trim()}.',
               ),
-              const SectionTitle('About you'),
+              SectionTitle(t('About you')),
               LuxeRow(
-                title: 'Name',
-                subtitle: p.name.isEmpty ? 'Add your name' : p.name,
+                title: t('Name'),
+                subtitle: p.name.isEmpty ? t('Add your name') : p.name,
                 showChevron: true,
                 onTap: () async {
-                  final v = await _prompt(context, 'Your name', p.name);
+                  final v = await _prompt(context, t('Your name'), p.name);
                   if (v != null) await _update(p.copyWith(name: v));
                 },
               ),
               const _Line(),
               LuxeRow(
-                title: 'Age',
+                title: t('Age'),
                 subtitle: '${p.age}',
                 showChevron: true,
                 onTap: () async {
                   final v = int.tryParse(
-                    await _prompt(context, 'Age', '${p.age}', number: true) ??
+                    await _prompt(
+                          context,
+                          t('Age'),
+                          '${p.age}',
+                          number: true,
+                        ) ??
                         '',
                   );
                   if (v != null && v >= 10 && v <= 100) {
@@ -172,14 +174,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               const _Line(),
               LuxeRow(
-                title: 'Weight',
-                subtitle: '${p.weightKg.toStringAsFixed(0)} kg',
+                title: t('Weight'),
+                subtitle: tf('{0} kg', [p.weightKg.toStringAsFixed(0)]),
                 showChevron: true,
                 onTap: () async {
                   final v = double.tryParse(
                     await _prompt(
                           context,
-                          'Weight in kg',
+                          t('Weight in kg'),
                           p.weightKg.toStringAsFixed(0),
                           number: true,
                         ) ??
@@ -192,15 +194,19 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               const _Line(),
               LuxeRow(
-                title: 'Maximum heart rate',
-                subtitle:
-                    '${p.maxHr} bpm${p.maxHrOverride == null ? ', estimated' : ''}',
+                title: t('Maximum heart rate'),
+                subtitle: tf(
+                  p.maxHrOverride == null
+                      ? t('{0} bpm, estimated')
+                      : t('{0} bpm'),
+                  [p.maxHr],
+                ),
                 showChevron: true,
                 onTap: () async {
                   final v = int.tryParse(
                     await _prompt(
                           context,
-                          'Max heart rate (leave blank to estimate)',
+                          t('Max heart rate (leave blank to estimate)'),
                           '${p.maxHrOverride ?? ''}',
                           number: true,
                         ) ??
@@ -223,10 +229,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 child: Row(
                   children: [
-                    for (final (s, label) in const [
-                      (Sex.female, 'Female'),
-                      (Sex.male, 'Male'),
-                      (Sex.unspecified, 'Other'),
+                    for (final (s, label) in [
+                      (Sex.female, t('Female')),
+                      (Sex.male, t('Male')),
+                      (Sex.unspecified, t('Other')),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -241,7 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               const Padding(
                 padding: EdgeInsets.fromLTRB(Luxe.gutter, 12, Luxe.gutter, 0),
-                child: Text(
+                child: T(
                   'Used only for calorie estimates and heart-rate zones.',
                   style: TextStyle(color: Luxe.ash, fontSize: 12),
                 ),
@@ -280,24 +286,26 @@ class _ProfileScreenState extends State<ProfileScreen>
                   );
                 },
               ),
-              const SectionTitle('Coaching'),
+              SectionTitle(t('Coaching')),
               LuxeRow(
-                title: 'Voice coach',
-                subtitle: 'Counts reps aloud and calls out form fixes.',
+                title: t('Voice coach'),
+                subtitle: t('Counts reps aloud and calls out form fixes.'),
                 trailing: Switch(
                   value: p.voiceCoach,
                   onChanged: (v) => _update(p.copyWith(voiceCoach: v)),
                 ),
               ),
-              const SectionTitle('Heart-rate sensor'),
+              SectionTitle(t('Heart-rate sensor')),
               _HeartRateSection(monitor: services.heartRate),
-              SectionTitle(iOS ? 'Apple Health' : 'Health Connect'),
+              SectionTitle(iOS ? t('Apple Health') : t('Health Connect')),
               LuxeRow(
-                title: p.healthConnected ? 'Connected' : 'Connect',
+                title: p.healthConnected ? t('Connected') : t('Connect'),
                 subtitle: p.healthConnected
-                    ? 'Readiness uses your sleep, resting heart rate and HRV.'
-                    : 'Use sleep, resting heart rate and HRV from your watch or ring '
-                          'for a daily readiness score.',
+                    ? t('Readiness uses your sleep, resting heart rate and HRV.')
+                    : t(
+                        'Use sleep, resting heart rate and HRV from your watch or ring '
+                        'for a daily readiness score.',
+                      ),
                 showChevron: !p.healthConnected,
                 onTap: p.healthConnected
                     ? null
@@ -310,14 +318,14 @@ class _ProfileScreenState extends State<ProfileScreen>
                         } else if (context.mounted) {
                           showLuxeToast(
                             context,
-                            'Health data is not available on this device.',
+                            t('Health data is not available on this device.'),
                           );
                         }
                       },
               ),
               const _Line(),
               LuxeRow(
-                title: 'Save workouts to Health',
+                title: t('Save workouts to Health'),
                 trailing: Switch(
                   value: p.saveToHealth,
                   onChanged: p.healthConnected
@@ -325,20 +333,20 @@ class _ProfileScreenState extends State<ProfileScreen>
                       : null,
                 ),
               ),
-              const SectionTitle('Permissions'),
+              SectionTitle(t('Permissions')),
               for (final perm in AppPermission.values) ...[
                 LuxeRow(
                   key: Key('permission-${perm.name}'),
                   leading: permissionCopy(perm).icon,
                   title: switch (perm) {
-                    AppPermission.camera => 'Camera',
-                    AppPermission.bluetooth => 'Bluetooth',
-                    AppPermission.notifications => 'Notifications',
+                    AppPermission.camera => t('Camera'),
+                    AppPermission.bluetooth => t('Bluetooth'),
+                    AppPermission.notifications => t('Notifications'),
                   },
                   subtitle: switch (_access[perm]) {
-                    Access.granted => 'Allowed',
-                    Access.blocked => 'Off · turn on in Settings',
-                    _ => 'Not allowed yet',
+                    Access.granted => t('Allowed'),
+                    Access.blocked => t('Off · turn on in Settings'),
+                    _ => t('Not allowed yet'),
                   },
                   trailing: _access[perm] == Access.granted
                       ? const Icon(
@@ -346,7 +354,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                           color: Luxe.sage,
                           size: 20,
                         )
-                      : const Text(
+                      : const T(
                           'Allow',
                           style: TextStyle(
                             color: Luxe.gold,
@@ -362,10 +370,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                 ),
                 if (perm != AppPermission.values.last) const _Line(),
               ],
-              const SectionTitle('Privacy'),
+              SectionTitle(t('Privacy')),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: Luxe.gutter),
-                child: Text(
+                child: T(
                   'Everything RepUp knows stays on this phone. There is no account, '
                   'no server and no internet access. The camera is analysed '
                   'on-device and never recorded, and friends sync directly '
@@ -376,8 +384,8 @@ class _ProfileScreenState extends State<ProfileScreen>
               const SizedBox(height: 8),
               LuxeRow(
                 key: const Key('erase-all'),
-                title: 'Erase all data',
-                subtitle: 'Workouts, progress, crew and profile.',
+                title: t('Erase all data'),
+                subtitle: t('Workouts, progress, crew and profile.'),
                 trailing: const Icon(
                   Icons.delete_outline_rounded,
                   color: Luxe.ember,
@@ -425,11 +433,11 @@ Future<String?> _prompt(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel', style: TextStyle(color: Luxe.stone)),
+          child: const T('Cancel', style: TextStyle(color: Luxe.stone)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-          child: const Text('Save'),
+          child: const T('Save'),
         ),
       ],
     ),
@@ -458,7 +466,7 @@ class _HeartRateSection extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text('Sensors nearby', style: Luxe.display(28)),
+                      child: T('Sensors nearby', style: Luxe.display(28)),
                     ),
                     if (monitor.connection == HrConnection.scanning)
                       const SizedBox.square(
@@ -467,14 +475,14 @@ class _HeartRateSection extends StatelessWidget {
                       )
                     else
                       IconButton(
-                        tooltip: 'Scan again',
+                        tooltip: t('Scan again'),
                         onPressed: monitor.scan,
                         icon: const Icon(Icons.refresh_rounded),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                const T(
                   'Chest straps, arm bands and watches broadcasting heart rate.',
                   style: TextStyle(color: Luxe.stone),
                 ),
@@ -482,13 +490,13 @@ class _HeartRateSection extends StatelessWidget {
                 if (monitor.connection == HrConnection.unavailable)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('Bluetooth is not available on this device.'),
+                    child: T('Bluetooth is not available on this device.'),
                   ),
                 for (final d in monitor.devices)
                   ListTile(
                     leading: const Icon(Icons.bluetooth_rounded),
                     title: Text(d.name),
-                    subtitle: Text('Signal ${d.rssi} dBm'),
+                    subtitle: Text(tf('Signal {0} dBm', [d.rssi])),
                     onTap: () {
                       Navigator.pop(context);
                       monitor.connect(d);
@@ -512,12 +520,16 @@ class _HeartRateSection extends StatelessWidget {
           : Icons.favorite_border_rounded,
       title: switch (state) {
         HrConnection.connected => '${monitor.deviceName}',
-        HrConnection.connecting => 'Connecting…',
-        HrConnection.scanning => 'Scanning…',
-        HrConnection.unavailable => 'Bluetooth unavailable',
-        HrConnection.disconnected => 'Pair a sensor',
+        HrConnection.connecting => t('Connecting…'),
+        HrConnection.scanning => t('Scanning…'),
+        HrConnection.unavailable => t('Bluetooth unavailable'),
+        HrConnection.disconnected => t('Pair a sensor'),
       },
-      subtitle: connected ? '${monitor.bpm ?? '–'} bpm · tap to disconnect' : 'Polar, Garmin, Wahoo, Coros straps or a watch broadcasting heart rate.',
+      subtitle: connected
+          ? tf('{0} bpm · tap to disconnect', [monitor.bpm ?? '–'])
+          : t(
+              'Polar, Garmin, Wahoo, Coros straps or a watch broadcasting heart rate.',
+            ),
       showChevron: !connected,
       onTap: connected ? monitor.disconnect : () => _pair(context),
     );

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../rust/api/types.dart';
 import 'history_store.dart';
+import '../l10n/i18n.dart';
 
 /// "Crew" is the serverless side of the community. Friends swap short share
 /// codes over any messenger (WhatsApp, SMS, AirDrop…) and everything else
@@ -565,7 +566,10 @@ class Crew extends ChangeNotifier {
     final start = now ?? DateTime.now();
     final c = CrewChallenge(
       id: _newId(),
-      title: _clip(title.trim().isEmpty ? 'Crew challenge' : title.trim(), 60),
+      title: _clip(
+        title.trim().isEmpty ? t('Crew challenge') : title.trim(),
+        60,
+      ),
       kind: kind,
       metric: metric,
       start: start,
@@ -616,7 +620,7 @@ class Crew extends ChangeNotifier {
           final m = CrewMember.fromJson(j);
           if (m == null) break;
           if (m.id == _myId) {
-            messages.add("That's your own code. Send it to a friend!");
+            messages.add(t("That's your own code. Send it to a friend!"));
             break;
           }
           final old = _members[m.id];
@@ -625,11 +629,14 @@ class Crew extends ChangeNotifier {
           }
           if (nearby) _metNearby[m.id] = now ?? DateTime.now();
           messages.add(
-            old == null
-                ? '${m.name} joined your crew'
-                : nearby
-                ? 'Synced with ${m.name}'
-                : 'Updated ${m.name}\'s stats',
+            tf(
+              old == null
+                  ? t('{0} joined your crew')
+                  : nearby
+                  ? t('Synced with {0}')
+                  : t("Updated {0}'s stats"),
+              [m.name],
+            ),
           );
         case 'workout':
           final w = CrewWorkout.fromJson(j);
@@ -645,8 +652,8 @@ class Crew extends ChangeNotifier {
           }
           messages.add(
             isNew
-                ? '${w.name}\'s workout added to your crew feed'
-                : 'You already have that workout',
+                ? tf("{0}'s workout added to your crew feed", [w.name])
+                : t('You already have that workout'),
           );
         case 'challenge':
           final c = CrewChallenge.fromJson(j);
@@ -662,10 +669,10 @@ class Crew extends ChangeNotifier {
           }
           messages.add(
             !isNew
-                ? 'You\'re already in "${c.title}"'
+                ? tf('You\'re already in "{0}"', [c.title])
                 : c.kind == CrewChallengeKind.duel
-                ? '${c.creatorName} challenged you to a duel'
-                : 'Joined "${c.title}"',
+                ? tf('{0} challenged you to a duel', [c.creatorName])
+                : tf('Joined "{0}"', [c.title]),
           );
         case 'result':
           final r = CrewResult.fromJson(j);
@@ -673,15 +680,18 @@ class Crew extends ChangeNotifier {
           final c = _challenges[r.challengeId];
           if (c == null) {
             messages.add(
-              'That result is for a challenge you haven\'t joined. '
-              'Ask ${r.name} for the invite code first.',
+              tf(
+                "That result is for a challenge you haven't joined. "
+                'Ask {0} for the invite code first.',
+                [r.name],
+              ),
             );
             break;
           }
           final byMember = _results[r.challengeId] ??= {};
           final old = byMember[r.memberId];
           if (old == null || !r.at.isBefore(old.at)) byMember[r.memberId] = r;
-          messages.add('${r.name}: ${r.value} in "${c.title}"');
+          messages.add(tf('{0}: {1} in "{2}"', [r.name, r.value, c.title]));
       }
     }
     if (messages.isNotEmpty) await _changed();

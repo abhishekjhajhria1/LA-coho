@@ -4,6 +4,7 @@ import '../app.dart';
 import '../services/permissions.dart';
 import '../ui/luxe.dart';
 import '../ui/permission_gate.dart';
+import '../l10n/i18n.dart';
 
 /// First launch: what RepUp is, the permissions it needs (each asked in
 /// context and skippable), and the user's name.
@@ -108,67 +109,75 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final pages = [
       _Page(
         eyebrow: 'RepUp',
-        title: 'Train with\nquiet precision.',
-        body:
-            'A private coach that counts every rep, refines your form and '
-            'keeps everything on your phone.',
+        title: t('Train with\nquiet precision.'),
+        body: t(
+          'A private coach that counts every rep, refines your form and '
+          'keeps everything on your phone.',
+        ),
         icon: Icons.blur_on_rounded,
-        primary: 'Begin',
+        primary: t('Begin'),
         onPrimary: _next,
       ),
       _Page(
-        eyebrow: 'Camera',
+        eyebrow: t('Camera'),
         title: permissionCopy(AppPermission.camera).title,
         body: permissionCopy(AppPermission.camera).message,
         icon: Icons.videocam_outlined,
-        primary: _granted.contains('camera') ? 'Continue' : 'Allow camera',
+        primary: _granted.contains('camera')
+            ? t('Continue')
+            : t('Allow camera'),
         onPrimary: _granted.contains('camera')
             ? _next
             : () => _ask(AppPermission.camera),
         onSkip: _next,
       ),
       _Page(
-        eyebrow: 'Nearby',
+        eyebrow: t('Nearby'),
         title: permissionCopy(AppPermission.bluetooth).title,
         body: permissionCopy(AppPermission.bluetooth).message,
         icon: Icons.bluetooth_rounded,
         primary: _granted.contains('bluetooth')
-            ? 'Continue'
-            : 'Allow Bluetooth',
+            ? t('Continue')
+            : t('Allow Bluetooth'),
         onPrimary: _granted.contains('bluetooth')
             ? _next
             : () => _ask(AppPermission.bluetooth),
         onSkip: _next,
       ),
       _Page(
-        eyebrow: 'Readiness',
-        title: 'Know when\nto push.',
-        body:
-            'Connect Apple Health or Health Connect to read sleep, resting '
-            'heart rate and HRV for a daily readiness score. It never leaves '
-            'your phone.',
+        eyebrow: t('Readiness'),
+        title: t('Know when\nto push.'),
+        body: t(
+          'Connect Apple Health or Health Connect to read sleep, resting '
+          'heart rate and HRV for a daily readiness score. It never leaves '
+          'your phone.',
+        ),
         icon: Icons.favorite_border_rounded,
-        primary: _granted.contains('health') ? 'Continue' : 'Connect Health',
+        primary: _granted.contains('health')
+            ? t('Continue')
+            : t('Connect Health'),
         onPrimary: _granted.contains('health') ? _next : _connectHealth,
         onSkip: _next,
       ),
       _Page(
-        eyebrow: 'Reminders',
+        eyebrow: t('Reminders'),
         title: permissionCopy(AppPermission.notifications).title,
         body: permissionCopy(AppPermission.notifications).message,
         icon: Icons.notifications_none_rounded,
         primary: _granted.contains('notifications')
-            ? 'Continue'
-            : 'Allow notifications',
+            ? t('Continue')
+            : t('Allow notifications'),
         onPrimary: _granted.contains('notifications') ? _next : _allowReminders,
         onSkip: _next,
       ),
       _Page(
-        eyebrow: 'Almost there',
-        title: 'What should we\ncall you?',
-        body: 'Shown to friends when your phones sync. You can change it any time.',
+        eyebrow: t('Almost there'),
+        title: t('What should we\ncall you?'),
+        body: t(
+          'Shown to friends when your phones sync. You can change it any time.',
+        ),
         icon: Icons.person_outline_rounded,
-        primary: 'Enter RepUp',
+        primary: t('Enter RepUp'),
         onPrimary: _finish,
         field: TextField(
           key: const Key('onboarding-name'),
@@ -176,8 +185,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textCapitalization: TextCapitalization.words,
           maxLength: 40,
           style: Luxe.display(30),
-          decoration: const InputDecoration(
-            hintText: 'Your name',
+          decoration: InputDecoration(
+            hintText: t('Your name'),
             counterText: '',
             filled: false,
             border: UnderlineInputBorder(
@@ -310,7 +319,7 @@ class _PageView extends StatelessWidget {
                       : Center(
                           child: TextButton(
                             onPressed: busy ? null : page.onSkip,
-                            child: const Text(
+                            child: const T(
                               'Not now',
                               style: TextStyle(color: Luxe.stone),
                             ),

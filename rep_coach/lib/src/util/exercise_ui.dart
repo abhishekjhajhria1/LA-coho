@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../rust/api/exercises.dart';
 import '../rust/api/types.dart';
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
 /// Display name, e.g. "Push-up".
 String exerciseName(ExerciseKind kind) => exerciseInfo(kind: kind).name;
@@ -31,11 +32,11 @@ IconData exerciseIcon(ExerciseKind kind) => switch (kind) {
 Color exerciseColor(ExerciseKind kind) => Luxe.gold;
 
 String categoryLabel(ExerciseCategory? c) => switch (c) {
-  null => 'All',
-  ExerciseCategory.legs => 'Legs',
-  ExerciseCategory.upperBody => 'Upper body',
-  ExerciseCategory.core => 'Core',
-  ExerciseCategory.cardio => 'Cardio',
+  null => t('All'),
+  ExerciseCategory.legs => t('Legs'),
+  ExerciseCategory.upperBody => t('Upper body'),
+  ExerciseCategory.core => t('Core'),
+  ExerciseCategory.cardio => t('Cardio'),
 };
 
 /// Heart-rate zone colours, zone 1..5.
@@ -47,7 +48,13 @@ const hrZoneColors = [
   Color(0xFFD98E72),
 ];
 
-const hrZoneNames = ['Warm up', 'Easy', 'Aerobic', 'Threshold', 'Max'];
+List<String> get hrZoneNames => [
+  t('Warm up'),
+  t('Easy'),
+  t('Aerobic'),
+  t('Threshold'),
+  t('Max'),
+];
 
 Color badgeTierColor(BadgeTier tier) => switch (tier) {
   BadgeTier.bronze => const Color(0xFFB98D6A),
@@ -57,22 +64,22 @@ Color badgeTierColor(BadgeTier tier) => switch (tier) {
 };
 
 /// "3 min ago", "2 h ago", "Mon".
-String timeAgo(DateTime t, {DateTime? now}) {
-  final d = (now ?? DateTime.now()).difference(t);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-  if (d.inHours < 24) return '${d.inHours} h ago';
-  if (d.inDays < 7) return '${d.inDays} d ago';
-  return '${t.day}/${t.month}/${t.year}';
+String timeAgo(DateTime when, {DateTime? now}) {
+  final d = (now ?? DateTime.now()).difference(when);
+  if (d.inMinutes < 1) return t('just now');
+  if (d.inMinutes < 60) return tf('{0} min ago', [d.inMinutes]);
+  if (d.inHours < 24) return tf('{0} h ago', [d.inHours]);
+  if (d.inDays < 7) return tf('{0} d ago', [d.inDays]);
+  return '${when.day}/${when.month}/${when.year}';
 }
 
-/// "3 h", "2 days" until [t].
-String timeLeft(DateTime t, {DateTime? now}) {
-  final d = t.difference(now ?? DateTime.now());
-  if (d.isNegative) return '0 min';
-  if (d.inMinutes < 60) return '${d.inMinutes} min';
-  if (d.inHours < 48) return '${d.inHours} h';
-  return '${d.inDays} days';
+/// "3 h", "2 days" until [end].
+String timeLeft(DateTime end, {DateTime? now}) {
+  final d = end.difference(now ?? DateTime.now());
+  if (d.isNegative) return t('0 min');
+  if (d.inMinutes < 60) return tf('{0} min', [d.inMinutes]);
+  if (d.inHours < 48) return tf('{0} h', [d.inHours]);
+  return tp(d.inDays, '{0} day', '{0} days');
 }
 
 /// Muted avatar palette for crew members.
@@ -94,21 +101,21 @@ IconData severityIcon(CueSeverity severity) => switch (severity) {
 };
 
 String cameraViewLabel(CameraView view) => switch (view) {
-  CameraView.side => 'Side view',
-  CameraView.front => 'Front view',
-  CameraView.angled => 'Angled',
-  CameraView.unknown => 'Unknown',
+  CameraView.side => t('Side view'),
+  CameraView.front => t('Front view'),
+  CameraView.angled => t('Angled'),
+  CameraView.unknown => t('Unknown'),
 };
 
 /// Short label describing where the user is in the movement.
 String phaseLabel(RepPhase phase) => switch (phase) {
-  RepPhase.waiting => 'Get into position',
-  RepPhase.rest => 'Ready',
-  RepPhase.moving => 'Going',
-  RepPhase.peak => 'Hold & return',
-  RepPhase.returning => 'Coming back',
-  RepPhase.holding => 'Holding',
-  RepPhase.holdPaused => 'Fix your form',
+  RepPhase.waiting => t('Get into position'),
+  RepPhase.rest => t('Ready'),
+  RepPhase.moving => t('Going'),
+  RepPhase.peak => t('Hold & return'),
+  RepPhase.returning => t('Coming back'),
+  RepPhase.holding => t('Holding'),
+  RepPhase.holdPaused => t('Fix your form'),
 };
 
 /// `75000` -> `1:15`.
@@ -129,8 +136,8 @@ Color qualityColor(double quality) {
 }
 
 String qualityLabel(double quality) {
-  if (quality >= 90) return 'Excellent';
-  if (quality >= 75) return 'Good';
-  if (quality >= 55) return 'Fair';
-  return 'Needs work';
+  if (quality >= 90) return t('Excellent');
+  if (quality >= 75) return t('Good');
+  if (quality >= 55) return t('Fair');
+  return t('Needs work');
 }

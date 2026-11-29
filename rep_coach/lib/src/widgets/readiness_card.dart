@@ -6,6 +6,7 @@ import '../rust/api/types.dart';
 import '../services/health_service.dart';
 import '../services/progress_service.dart';
 import '../ui/luxe.dart';
+import '../l10n/i18n.dart';
 
 /// Daily readiness from Apple Health / Health Connect (sleep, resting heart
 /// rate, HRV) plus recent training load.
@@ -87,7 +88,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
       );
       await _load();
     } else {
-      showLuxeToast(context, 'Health data is not available on this device.');
+      showLuxeToast(context, t('Health data is not available on this device.'));
     }
   }
 
@@ -117,10 +118,10 @@ class _ReadinessCardState extends State<ReadinessCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Eyebrow('Readiness'),
+                    Eyebrow(t('Readiness')),
                     const SizedBox(height: 10),
                     Text(
-                      r?.headline ?? 'Reading your day…',
+                      r?.headline ?? t('Reading your day…'),
                       style: Luxe.display(28, height: 1.1),
                     ),
                   ],
@@ -204,7 +205,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
                   Expanded(
                     child: StatBlock(
                       value: s.sleepHours!.toStringAsFixed(1),
-                      label: 'Hours slept',
+                      label: t('Hours slept'),
                       size: 24,
                     ),
                   ),
@@ -212,7 +213,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
                   Expanded(
                     child: StatBlock(
                       value: '${s.steps}',
-                      label: 'Steps',
+                      label: t('Steps'),
                       size: 24,
                     ),
                   ),
@@ -220,7 +221,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
                   Expanded(
                     child: StatBlock(
                       value: s.activeEnergyKcal!.round().toString(),
-                      label: 'Active kcal',
+                      label: t('Active kcal'),
                       size: 24,
                     ),
                   ),
@@ -234,7 +235,7 @@ class _ReadinessCardState extends State<ReadinessCard> {
               child: const Row(
                 children: [
                   Flexible(
-                    child: Text(
+                    child: T(
                       'Connect Health & wearables',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

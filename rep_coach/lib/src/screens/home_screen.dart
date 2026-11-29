@@ -8,6 +8,7 @@ import '../util/exercise_ui.dart';
 import '../widgets/readiness_card.dart';
 import 'exercise_detail_screen.dart';
 import 'programs.dart';
+import '../l10n/i18n.dart';
 
 /// The Train tab: greeting, readiness, today's session, programs and the
 /// movement library.
@@ -58,28 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static String _greeting(DateTime now) {
     final h = now.hour;
-    if (h < 5) return 'Good night';
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
-    return 'Good evening';
+    if (h < 5) return t('Good night');
+    if (h < 12) return t('Good morning');
+    if (h < 18) return t('Good afternoon');
+    return t('Good evening');
   }
 
-  static String _date(DateTime t) {
-    const days = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June', //
-      'July', 'August', 'September', 'October', 'November', 'December',
-    ];
-    return '${days[t.weekday - 1]}, ${t.day} ${months[t.month - 1]}';
-  }
+  static String _date(DateTime day) => formatDayDate(day);
 
   @override
   Widget build(BuildContext context) {
@@ -117,9 +103,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 14),
                     Text(
                       [
-                        'Level ${p.level} · ${p.levelName}',
+                        '${tf('Level {0}', [p.level])} · ${p.levelName}',
                         if (p.currentStreakDays > 0)
-                          '${p.currentStreakDays}-day streak',
+                          tp(
+                            p.currentStreakDays,
+                            '{0}-day streak',
+                            '{0}-day streak',
+                          ),
                       ].join('   ·   '),
                       style: const TextStyle(color: Luxe.stone, fontSize: 13),
                     ),
@@ -149,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SectionTitle('Programs')),
+          SliverToBoxAdapter(child: SectionTitle(t('Programs'))),
           SliverToBoxAdapter(
             child: SizedBox(
               height: 168,
@@ -169,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SectionTitle('Movements')),
+          SliverToBoxAdapter(child: SectionTitle(t('Movements'))),
           SliverToBoxAdapter(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -215,19 +205,19 @@ class _HomeScreenState extends State<HomeScreen> {
   return switch (level) {
     ReadinessLevel.push => (
       program: named('HIIT Inferno'),
-      reason: "You're well recovered. A day to push the pace.",
+      reason: t("You're well recovered. A day to push the pace."),
     ),
     ReadinessLevel.steady => (
       program: named('Full Body Blast'),
-      reason: 'A balanced session for a steady day.',
+      reason: t('A balanced session for a steady day.'),
     ),
     ReadinessLevel.recover => (
       program: named('Core Crusher'),
-      reason: 'Your body is asking for recovery. Something lighter.',
+      reason: t('Your body is asking for recovery. Something lighter.'),
     ),
     ReadinessLevel.unknown => (
       program: named('Full Body Blast'),
-      reason: 'Five classics that work everything.',
+      reason: t('Five classics that work everything.'),
     ),
   };
 }
@@ -262,9 +252,9 @@ class _TodayCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Eyebrow("Today's session", color: Luxe.gold),
+              Eyebrow(t("Today's session"), color: Luxe.gold),
               const SizedBox(height: 12),
-              Text(p.name, style: Luxe.display(34, height: 1.05)),
+              Text(p.title, style: Luxe.display(34, height: 1.05)),
               const SizedBox(height: 8),
               Text(
                 pick.reason,
@@ -275,7 +265,10 @@ class _TodayCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${p.steps.length} movements   ·   ${p.estimatedMinutes} min',
+                      tf('{0} movements   ·   {1} min', [
+                        p.steps.length,
+                        p.estimatedMinutes,
+                      ]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Luxe.stone, fontSize: 13),
@@ -287,7 +280,7 @@ class _TodayCard extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(96, 44),
                     ),
-                    child: const Text('Begin'),
+                    child: const T('Begin'),
                   ),
                 ],
               ),
@@ -324,14 +317,17 @@ class _ProgramCard extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              program.name,
+              program.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Luxe.display(24, height: 1.1),
             ),
             const SizedBox(height: 8),
             Text(
-              '${program.steps.length} movements · ${program.estimatedMinutes} min',
+              tf('{0} movements · {1} min', [
+                program.steps.length,
+                program.estimatedMinutes,
+              ]),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Luxe.stone, fontSize: 12),
@@ -386,8 +382,8 @@ class _ExerciseRow extends StatelessWidget {
             const SizedBox(width: 12),
             Text(
               info.isTimed
-                  ? 'HOLD'
-                  : (info.countsPerSide ? 'PER SIDE' : 'REPS'),
+                  ? t('HOLD')
+                  : (info.countsPerSide ? t('PER SIDE') : t('REPS')),
               style: Luxe.eyebrow.copyWith(color: Luxe.ash, fontSize: 10),
             ),
           ],
