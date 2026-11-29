@@ -7,6 +7,9 @@ enum AppPermission {
 
   /// Nearby crew sync and heart-rate sensors ("Nearby devices" on Android).
   bluetooth,
+
+  /// Water, meal, movement and workout reminders.
+  notifications,
 }
 
 enum Access {

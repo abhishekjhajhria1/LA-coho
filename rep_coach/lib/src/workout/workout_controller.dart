@@ -11,7 +11,9 @@ import '../rust/api/session.dart';
 import '../rust/api/types.dart';
 import '../services/heart_rate.dart';
 import '../services/profile_store.dart';
+import '../l10n/i18n.dart';
 import '../services/voice_coach.dart';
+import '../services/wellness.dart';
 import 'workout_plan.dart';
 
 /// Everything a finished workout produced.
@@ -64,7 +66,8 @@ class WorkoutController extends ChangeNotifier {
   }) : _session = RepSession(
          exercise: info.kind,
          config: config ?? defaultSessionConfig(),
-       );
+       ),
+       wellness = WellnessCoach(maxHr: profile.maxHr);
 
   final ExerciseInfo info;
   final WorkoutPlan plan;
@@ -73,6 +76,14 @@ class WorkoutController extends ChangeNotifier {
   final HeartRateMonitor? heartRate;
   final UserProfile profile;
   final RepSession _session;
+
+  /// Suggests water, a breather or easing off at the right moment.
+  final WellnessCoach wellness;
+
+  /// The wellness prompt currently shown, if any.
+  WellnessPrompt? wellnessPrompt;
+  DateTime? _wellnessShownAt;
+  static const wellnessDisplayTime = Duration(seconds: 6);
 
   StreamSubscription<PoseFrame>? _sub;
   bool _started = false;
@@ -177,17 +188,22 @@ class WorkoutController extends ChangeNotifier {
     if (next == WorkoutPhase.work) {
       _blockBaseline = _engineValue;
       _lastHoldAnnounce = 0;
+      wellness.newSet();
       _say(switch (plan.mode) {
-        WorkoutMode.target when plan.sets > 1 => 'Set ${block + 1}. Go!',
-        WorkoutMode.tabata when block > 0 => 'Round ${block + 1}. Work!',
-        WorkoutMode.tabata => 'Work!',
-        _ => 'Go!',
+        WorkoutMode.target when plan.sets > 1 => tf('Set {0}. Go!', [
+          block + 1,
+        ]),
+        WorkoutMode.tabata when block > 0 => tf('Round {0}. Work!', [
+          block + 1,
+        ]),
+        WorkoutMode.tabata => t('Work!'),
+        _ => t('Go!'),
       });
     } else if (next == WorkoutPhase.rest) {
       _say(
         plan.mode == WorkoutMode.tabata
-            ? 'Rest'
-            : 'Rest. Next set in ${plan.restSeconds} seconds',
+            ? t('Rest')
+            : tf('Rest. Next set in {0} seconds', [plan.restSeconds]),
       );
     }
     heartRate?.setEffort(switch (next) {
@@ -211,16 +227,16 @@ class WorkoutController extends ChangeNotifier {
       targetReached = true;
       _say(
         plan.sets > 1
-            ? 'All sets done. Great work!'
-            : 'Set complete, great work!',
+            ? t('All sets done. Great work!')
+            : t('Set complete, great work!'),
       );
     } else {
       autoFinished = true;
       final total = blockResults.fold(0, (a, b) => a + b);
       _say(
         plan.mode == WorkoutMode.amrap
-            ? 'Time! $total reps.'
-            : 'Done! $total reps in total.',
+            ? tf('Time! {0} reps.', [total])
+            : tf('Done! {0} reps in total.', [total]),
       );
     }
   }
@@ -239,7 +255,7 @@ class WorkoutController extends ChangeNotifier {
         } else if (phase == WorkoutPhase.work &&
             plan.mode == WorkoutMode.amrap &&
             left == 10) {
-          _say('10 seconds left');
+          _say(t('10 seconds left'));
         }
       }
     }
@@ -288,7 +304,25 @@ class WorkoutController extends ChangeNotifier {
     final rep = fb.repEvent;
     if (rep != null) {
       lastRep = rep;
-      if (phase == WorkoutPhase.work) _announceRep(rep);
+      if (phase == WorkoutPhase.work) {
+        _announceRep(rep);
+        _showWellness(
+          wellness.onRep(quality: rep.quality, durationMs: rep.durationMs),
+        );
+      }
+    }
+    _showWellness(
+      wellness.tick(
+        nowMs: _now,
+        active: phase == WorkoutPhase.work && !targetReached,
+        pause: phase != WorkoutPhase.work || targetReached,
+        bpm: bpm,
+      ),
+    );
+    if (wellnessPrompt != null &&
+        _wellnessShownAt != null &&
+        DateTime.now().difference(_wellnessShownAt!) > wellnessDisplayTime) {
+      wellnessPrompt = null;
     }
     for (final c in fb.cues) {
       cue = c;
@@ -348,13 +382,25 @@ class WorkoutController extends ChangeNotifier {
     if (seconds > 0 && seconds % 10 == 0 && seconds != _lastHoldAnnounce) {
       _lastHoldAnnounce = seconds;
       if (plan.mode != WorkoutMode.target || seconds < plan.target) {
-        _say('$seconds seconds');
+        _say(tf('{0} seconds', [seconds]));
       }
     }
   }
 
   void dismissCue() {
     cue = null;
+    notifyListeners();
+  }
+
+  void _showWellness(WellnessPrompt? p) {
+    if (p == null) return;
+    wellnessPrompt = p;
+    _wellnessShownAt = DateTime.now();
+    _say(p.message, SpeechPriority.normal);
+  }
+
+  void dismissWellness() {
+    wellnessPrompt = null;
     notifyListeners();
   }
 

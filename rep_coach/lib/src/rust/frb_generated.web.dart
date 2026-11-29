@@ -8,6 +8,7 @@
 
 import 'api/exercises.dart';
 import 'api/health.dart';
+import 'api/i18n.dart';
 import 'api/progress.dart';
 import 'api/session.dart';
 import 'api/types.dart';

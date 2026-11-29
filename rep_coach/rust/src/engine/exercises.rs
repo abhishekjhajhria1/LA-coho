@@ -4,6 +4,7 @@
 //! They were chosen to be forgiving for beginners while still rejecting
 //! obviously partial reps; tweak them here if you want a stricter coach.
 
+use super::i18n::tr_s;
 use crate::api::types::{
     CameraView, CueKind, CueSeverity, ExerciseCategory, ExerciseInfo, ExerciseKind,
 };
@@ -358,7 +359,7 @@ pub fn cue_message(ex: ExerciseKind, cue: CueKind) -> String {
         (ChinBelowBar, _) => "Pull until your chin clears the bar",
         (GreatForm, _) => "Great form, keep it up!",
     };
-    s.to_string()
+    tr_s(s)
 }
 
 /// Longer advice for the end-of-session summary.
@@ -405,11 +406,11 @@ pub fn tip(ex: ExerciseKind, cue: CueKind) -> Option<String> {
         (ChinBelowBar, _) => "Think about pulling your elbows down to your ribs until your chin is over the bar.",
         _ => return None,
     };
-    Some(s.to_string())
+    Some(tr_s(s))
 }
 
 fn strings(items: &[&str]) -> Vec<String> {
-    items.iter().map(|s| s.to_string()).collect()
+    items.iter().map(|s| tr_s(s)).collect()
 }
 
 pub fn info(kind: ExerciseKind) -> ExerciseInfo {
@@ -648,11 +649,11 @@ pub fn info(kind: ExerciseKind) -> ExerciseInfo {
     let per_side = matches!(&sp.mode, Mode::Reps(r) if r.signal.channels() == 2);
     ExerciseInfo {
         kind,
-        name: name.to_string(),
-        tagline: tagline.to_string(),
+        name: tr_s(name),
+        tagline: tr_s(tagline),
         muscles: strings(muscles),
         camera_view: sp.view,
-        camera_tip: camera_tip.to_string(),
+        camera_tip: tr_s(camera_tip),
         steps: strings(steps),
         tips: strings(tips),
         is_timed: matches!(sp.mode, Mode::Hold(_)),

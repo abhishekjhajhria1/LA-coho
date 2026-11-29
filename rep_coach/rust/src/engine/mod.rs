@@ -10,6 +10,7 @@ pub mod exercises;
 pub mod filter;
 pub mod geometry;
 pub mod health;
+pub mod i18n;
 pub mod metrics;
 pub mod pose;
 pub mod progress;

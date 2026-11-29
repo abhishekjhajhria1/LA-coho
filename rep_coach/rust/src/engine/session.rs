@@ -1,6 +1,7 @@
 //! A workout session: turns a stream of poses into rep counts, form
 //! feedback and rate-limited coaching cues.
 
+use super::i18n::{tr_s, trf};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::counter::{CounterEvent, RepCounter};
@@ -895,16 +896,15 @@ impl Session {
         let info = exercises::info(kind);
         let did_work = n > 0 || self.hold.total_ms > 0;
         if !did_work {
-            tips.push(format!(
-                "Nothing was counted this time. Camera tip: {}",
-                info.camera_tip
+            tips.push(trf(
+                "Nothing was counted this time. Camera tip: {0}",
+                std::slice::from_ref(&info.camera_tip),
             ));
         } else if tips.is_empty() {
             tips.push(if info.is_timed {
-                "Rock-solid form! Next time try holding 10 seconds longer.".to_string()
+                tr_s("Rock-solid form! Next time try holding 10 seconds longer.")
             } else {
-                "Excellent form throughout. Next time try a slower tempo or a couple more reps."
-                    .to_string()
+                tr_s("Excellent form throughout. Next time try a slower tempo or a couple more reps.")
             });
         }
 

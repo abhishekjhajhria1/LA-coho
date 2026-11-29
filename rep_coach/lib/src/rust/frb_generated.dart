@@ -5,6 +5,7 @@
 
 import 'api/exercises.dart';
 import 'api/health.dart';
+import 'api/i18n.dart';
 import 'api/progress.dart';
 import 'api/session.dart';
 import 'api/types.dart';
@@ -73,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 647251499;
+  int get rustContentHash => -2029108200;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -145,10 +146,14 @@ abstract class RustLibApi extends BaseApi {
     required int today,
   });
 
+  void crateApiI18NSetLanguage({required String code});
+
   TargetSuggestion crateApiProgressSuggestTarget({
     required List<WorkoutStat> history,
     required ExerciseKind exercise,
   });
+
+  List<String> crateApiI18NSupportedLanguages();
 
   WorkoutRewards crateApiProgressWorkoutRewards({
     required List<WorkoutStat> history,
@@ -682,6 +687,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiI18NSetLanguage({required String code}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(code, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiI18NSetLanguageConstMeta,
+        argValues: [code],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiI18NSetLanguageConstMeta =>
+      const TaskConstMeta(debugName: "set_language", argNames: ["code"]);
+
+  @override
   TargetSuggestion crateApiProgressSuggestTarget({
     required List<WorkoutStat> history,
     required ExerciseKind exercise,
@@ -692,7 +720,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_workout_stat(history, serializer);
           sse_encode_exercise_kind(exercise, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_target_suggestion,
@@ -712,6 +740,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  List<String> crateApiI18NSupportedLanguages() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiI18NSupportedLanguagesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiI18NSupportedLanguagesConstMeta =>
+      const TaskConstMeta(debugName: "supported_languages", argNames: []);
+
+  @override
   WorkoutRewards crateApiProgressWorkoutRewards({
     required List<WorkoutStat> history,
     required WorkoutStat workout,
@@ -724,7 +774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_workout_stat(history, serializer);
           sse_encode_box_autoadd_workout_stat(workout, serializer);
           sse_encode_i_32(today, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_workout_rewards,

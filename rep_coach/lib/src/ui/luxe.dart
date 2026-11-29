@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/i18n.dart';
+
 /// RepUp's design language: near-black canvas, warm ivory type, one
 /// champagne accent, hairline structure and a serif display face.
 abstract final class Luxe {
@@ -397,7 +399,7 @@ class Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: Luxe.eyebrow.copyWith(color: color));
+      Text(t(text).toUpperCase(), style: Luxe.eyebrow.copyWith(color: color));
 }
 
 /// Screen header: eyebrow over a serif headline, with optional actions.
@@ -428,7 +430,7 @@ class PageHeader extends StatelessWidget {
                 Eyebrow(eyebrow!),
                 const SizedBox(height: 10),
               ],
-              Text(title, style: Luxe.display(40, height: 1.05)),
+              Text(t(title), style: Luxe.display(40, height: 1.05)),
             ],
           ),
         ),
@@ -455,7 +457,7 @@ class SectionTitle extends StatelessWidget {
           GestureDetector(
             onTap: onAction,
             child: Text(
-              action!,
+              t(action!),
               style: const TextStyle(
                 color: Luxe.gold,
                 fontSize: 13,
@@ -563,7 +565,7 @@ class LuxeChoice extends StatelessWidget {
           border: Border.all(color: selected ? Luxe.ivory : Luxe.line),
         ),
         child: Text(
-          label,
+          t(label),
           style: TextStyle(
             fontSize: 13,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -612,7 +614,7 @@ class LuxeRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  t(title),
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
@@ -621,7 +623,7 @@ class LuxeRow extends StatelessWidget {
                 if (subtitle != null) ...[
                   const SizedBox(height: 3),
                   Text(
-                    subtitle!,
+                    t(subtitle!),
                     style: const TextStyle(
                       fontSize: 13,
                       color: Luxe.stone,
@@ -709,11 +711,11 @@ Future<T?> showLuxeSheet<T>(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: Luxe.display(30, height: 1.1)),
+            Text(t(title), style: Luxe.display(30, height: 1.1)),
             if (message != null) ...[
               const SizedBox(height: 10),
               Text(
-                message,
+                t(message),
                 style: const TextStyle(color: Luxe.stone, height: 1.45),
               ),
             ],
@@ -730,5 +732,5 @@ Future<T?> showLuxeSheet<T>(
 void showLuxeToast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(SnackBar(content: Text(t(message))));
 }

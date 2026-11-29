@@ -1,6 +1,7 @@
 //! Wearable and health maths: Bluetooth heart-rate decoding, heart-rate
 //! zones, training load, calorie estimates and a daily readiness score.
 
+use super::i18n::{tr_s, trf};
 use crate::api::types::{
     CalorieInput, HeartRateReading, HeartRateStats, Readiness, ReadinessInput, ReadinessLevel, Sex,
 };
@@ -155,10 +156,10 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
     if let Some(sleep) = input.sleep_hours.filter(|h| *h > 0.0) {
         data_points += 1;
         let (delta, text) = match sleep {
-            h if h >= 7.5 => (12, format!("Great sleep ({h:.1} h)")),
-            h if h >= 6.5 => (5, format!("Decent sleep ({h:.1} h)")),
-            h if h >= 5.5 => (-8, format!("Short sleep ({h:.1} h)")),
-            h => (-18, format!("Very little sleep ({h:.1} h)")),
+            h if h >= 7.5 => (12, trf("Great sleep ({0} h)", &[format!("{h:.1}")])),
+            h if h >= 6.5 => (5, trf("Decent sleep ({0} h)", &[format!("{h:.1}")])),
+            h if h >= 5.5 => (-8, trf("Short sleep ({0} h)", &[format!("{h:.1}")])),
+            h => (-18, trf("Very little sleep ({0} h)", &[format!("{h:.1}")])),
         };
         score += delta;
         factors.push(text);
@@ -169,19 +170,31 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
         let (delta, text) = match diff {
             d if d <= -2.0 => (
                 6,
-                format!("Resting heart rate {rhr:.0} bpm, below your usual"),
+                trf(
+                    "Resting heart rate {0} bpm, below your usual",
+                    &[format!("{rhr:.0}")],
+                ),
             ),
             d if d <= 2.0 => (
                 0,
-                format!("Resting heart rate {rhr:.0} bpm, normal for you"),
+                trf(
+                    "Resting heart rate {0} bpm, normal for you",
+                    &[format!("{rhr:.0}")],
+                ),
             ),
             d if d <= 5.0 => (
                 -8,
-                format!("Resting heart rate {rhr:.0} bpm, slightly elevated"),
+                trf(
+                    "Resting heart rate {0} bpm, slightly elevated",
+                    &[format!("{rhr:.0}")],
+                ),
             ),
             _ => (
                 -15,
-                format!("Resting heart rate {rhr:.0} bpm, well above your usual"),
+                trf(
+                    "Resting heart rate {0} bpm, well above your usual",
+                    &[format!("{rhr:.0}")],
+                ),
             ),
         };
         score += delta;
@@ -191,10 +204,22 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
         data_points += 1;
         let ratio = hrv / base;
         let (delta, text) = match ratio {
-            r if r >= 1.05 => (10, format!("HRV {hrv:.0} ms, above your baseline")),
-            r if r >= 0.95 => (3, format!("HRV {hrv:.0} ms, at your baseline")),
-            r if r >= 0.85 => (-8, format!("HRV {hrv:.0} ms, a little low")),
-            _ => (-15, format!("HRV {hrv:.0} ms, well below your baseline")),
+            r if r >= 1.05 => (
+                10,
+                trf("HRV {0} ms, above your baseline", &[format!("{hrv:.0}")]),
+            ),
+            r if r >= 0.95 => (
+                3,
+                trf("HRV {0} ms, at your baseline", &[format!("{hrv:.0}")]),
+            ),
+            r if r >= 0.85 => (-8, trf("HRV {0} ms, a little low", &[format!("{hrv:.0}")])),
+            _ => (
+                -15,
+                trf(
+                    "HRV {0} ms, well below your baseline",
+                    &[format!("{hrv:.0}")],
+                ),
+            ),
         };
         score += delta;
         factors.push(text);
@@ -202,10 +227,10 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
     if input.load_28d_weekly_avg > 0.0 {
         let acwr = input.load_7d / input.load_28d_weekly_avg;
         let (delta, text) = match acwr {
-            r if r > 1.5 => (-12, "Training load spiked this week".to_string()),
-            r if r > 1.3 => (-5, "Training load is climbing fast".to_string()),
-            r if r >= 0.8 => (3, "Training load is in the sweet spot".to_string()),
-            _ => (0, "Lighter training week".to_string()),
+            r if r > 1.5 => (-12, tr_s("Training load spiked this week")),
+            r if r > 1.3 => (-5, tr_s("Training load is climbing fast")),
+            r if r >= 0.8 => (3, tr_s("Training load is in the sweet spot")),
+            _ => (0, tr_s("Lighter training week")),
         };
         score += delta;
         factors.push(text);
@@ -215,8 +240,8 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
         return Readiness {
             score: 0,
             level: ReadinessLevel::Unknown,
-            headline: "Connect a wearable".to_string(),
-            advice: "Link Apple Health or Health Connect to get a daily readiness score from your sleep, resting heart rate and HRV.".to_string(),
+            headline: tr_s("Connect a wearable"),
+            advice: tr_s("Link Apple Health or Health Connect to get a daily readiness score from your sleep, resting heart rate and HRV."),
             factors,
         };
     }
@@ -242,8 +267,8 @@ pub fn readiness(input: &ReadinessInput) -> Readiness {
     Readiness {
         score,
         level,
-        headline: headline.to_string(),
-        advice: advice.to_string(),
+        headline: tr_s(headline),
+        advice: tr_s(advice),
         factors,
     }
 }

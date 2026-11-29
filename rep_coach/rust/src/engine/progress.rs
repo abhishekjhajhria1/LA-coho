@@ -1,6 +1,7 @@
 //! Gamification: XP and levels, badges, personal records, streaks and
 //! progressive-overload target suggestions, all computed from workout history.
 
+use super::i18n::{tr_s, trf};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::exercises::{self, ALL};
@@ -44,15 +45,15 @@ pub fn level_for_xp(xp: u32) -> u32 {
     level
 }
 
-pub fn level_name(level: u32) -> &'static str {
-    match level {
+pub fn level_name(level: u32) -> String {
+    tr_s(match level {
         0..=2 => "Rookie",
         3..=5 => "Mover",
         6..=9 => "Athlete",
         10..=14 => "Beast",
         15..=19 => "Machine",
         _ => "Legend",
-    }
+    })
 }
 
 /// Totals and aggregates the badge rules look at.
@@ -305,8 +306,8 @@ fn badges(t: &Totals) -> Vec<Badge> {
             let progress = (b.progress)(t);
             Badge {
                 id: b.id.to_string(),
-                name: b.name.to_string(),
-                description: b.description.to_string(),
+                name: tr_s(b.name),
+                description: tr_s(b.description),
                 tier: b.tier,
                 unlocked: progress >= 1.0,
                 progress,
@@ -448,7 +449,7 @@ pub fn suggest_target(history: &[WorkoutStat], exercise: ExerciseKind) -> Target
     let Some(last) = last else {
         return TargetSuggestion {
             target: info.default_target,
-            reason: "A good starting point for your first set.".to_string(),
+            reason: tr_s("A good starting point for your first set."),
         };
     };
     let target = last.target.max(1);
@@ -461,13 +462,17 @@ pub fn suggest_target(history: &[WorkoutStat], exercise: ExerciseKind) -> Target
         return if achieved >= target {
             TargetSuggestion {
                 target: target + 5,
-                reason: format!("You held {achieved} s last time. Let's go 5 seconds longer."),
+                reason: trf(
+                    "You held {0} s last time. Let's go 5 seconds longer.",
+                    &[achieved.to_string()],
+                ),
             }
         } else {
             TargetSuggestion {
                 target,
-                reason: format!(
-                    "Last time you reached {achieved} of {target} s. Same target, you've got this."
+                reason: trf(
+                    "Last time you reached {0} of {1} s. Same target, you've got this.",
+                    &[achieved.to_string(), target.to_string()],
                 ),
             }
         };
@@ -476,23 +481,30 @@ pub fn suggest_target(history: &[WorkoutStat], exercise: ExerciseKind) -> Target
         let step = ((target as f32) * 0.1).round().max(1.0) as u32;
         TargetSuggestion {
             target: target + step,
-            reason: format!(
-                "You hit {achieved} reps with {:.0}% form. Time to level up by {step}.",
-                last.average_quality
+            reason: trf(
+                "You hit {0} reps with {1}% form. Time to level up by {2}.",
+                &[
+                    achieved.to_string(),
+                    format!("{:.0}", last.average_quality),
+                    step.to_string(),
+                ],
             ),
         }
     } else if achieved >= target {
         TargetSuggestion {
             target,
-            reason: format!(
-                "You hit your target, but form was {:.0}%. Keep the same reps and make them cleaner.",
-                last.average_quality
+            reason: trf(
+                "You hit your target, but form was {0}%. Keep the same reps and make them cleaner.",
+                &[format!("{:.0}", last.average_quality)],
             ),
         }
     } else {
         TargetSuggestion {
             target,
-            reason: format!("You got {achieved} of {target} last time. Same target, you're close."),
+            reason: trf(
+                "You got {0} of {1} last time. Same target, you're close.",
+                &[achieved.to_string(), target.to_string()],
+            ),
         }
     }
 }

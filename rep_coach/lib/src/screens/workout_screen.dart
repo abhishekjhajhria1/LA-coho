@@ -10,6 +10,7 @@ import '../pose/pose_source.dart';
 import '../rust/api/health.dart';
 import '../rust/api/types.dart';
 import '../services/heart_rate.dart';
+import '../services/wellness.dart';
 import '../util/exercise_ui.dart';
 import '../widgets/cue_banner.dart';
 import '../widgets/rep_ring.dart';
@@ -304,6 +305,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           ),
           const SizedBox(height: 12),
           CueBanner(cue: c.cue, onDismiss: c.dismissCue),
+          if (c.wellnessPrompt != null) ...[
+            const SizedBox(height: 8),
+            _WellnessBanner(
+              prompt: c.wellnessPrompt!,
+              onDismiss: c.dismissWellness,
+            ),
+          ],
           const SizedBox(height: 8),
           if (fb != null && fb.tracking != TrackingState.tracking)
             _StatusChip(tracking: fb.tracking),
@@ -640,6 +648,49 @@ class _ErrorView extends StatelessWidget {
               child: const Text('Back'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WellnessBanner extends StatelessWidget {
+  const _WellnessBanner({required this.prompt, required this.onDismiss});
+  final WellnessPrompt prompt;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (prompt.kind) {
+      WellnessKind.hydrate => Icons.water_drop_outlined,
+      WellnessKind.breather => Icons.air_rounded,
+      WellnessKind.easeOff => Icons.favorite_border_rounded,
+    };
+    return Semantics(
+      liveRegion: true,
+      child: GestureDetector(
+        key: const Key('wellness-banner'),
+        onTap: onDismiss,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: Luxe.ink.withValues(alpha: 0.82),
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: Luxe.goldDim),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Luxe.gold, size: 18),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  prompt.message,
+                  style: const TextStyle(color: Luxe.ivory, fontSize: 15),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

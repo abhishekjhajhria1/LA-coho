@@ -19,6 +19,7 @@ class UserProfile {
     this.healthConnected = false,
     this.onboarded = false,
     this.voiceCoach = true,
+    this.language = '',
   });
 
   final String name;
@@ -41,6 +42,9 @@ class UserProfile {
   /// Spoken counts and form cues by default.
   final bool voiceCoach;
 
+  /// App language code ('' follows the phone).
+  final String language;
+
   int get maxHr => maxHrOverride ?? health.maxHeartRate(age: age);
 
   /// The name friends see, or a neutral default.
@@ -56,6 +60,7 @@ class UserProfile {
     bool? healthConnected,
     bool? onboarded,
     bool? voiceCoach,
+    String? language,
   }) => UserProfile(
     name: name ?? this.name,
     age: age ?? this.age,
@@ -66,6 +71,7 @@ class UserProfile {
     healthConnected: healthConnected ?? this.healthConnected,
     onboarded: onboarded ?? this.onboarded,
     voiceCoach: voiceCoach ?? this.voiceCoach,
+    language: language ?? this.language,
   );
 
   Map<String, Object?> toJson() => {
@@ -78,6 +84,7 @@ class UserProfile {
     'healthConnected': healthConnected,
     'onboarded': onboarded,
     'voiceCoach': voiceCoach,
+    'language': language,
   };
 
   /// Tolerates older saved profiles (which had server fields) and bad data.
@@ -96,6 +103,7 @@ class UserProfile {
       healthConnected: json['healthConnected'] as bool? ?? false,
       onboarded: json['onboarded'] as bool? ?? false,
       voiceCoach: json['voiceCoach'] as bool? ?? true,
+      language: json['language'] as String? ?? '',
     );
   }
 }

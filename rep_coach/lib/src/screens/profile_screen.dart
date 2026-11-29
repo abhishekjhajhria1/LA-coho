@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../l10n/i18n.dart';
 import '../rust/api/types.dart';
 import '../services/heart_rate.dart';
 import '../services/permissions.dart';
 import '../services/profile_store.dart';
 import '../ui/luxe.dart';
 import '../ui/permission_gate.dart';
+import 'reminders_screen.dart';
 
 /// The "You" tab: details, coaching, sensors, health, permissions and
 /// privacy.
@@ -57,6 +59,35 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Future<void> _update(UserProfile p) => Services.of(context).user.update(p);
+
+  void _pickLanguage(BuildContext context, UserProfile p) {
+    final services = Services.of(context);
+    showLuxeSheet<void>(
+      context,
+      title: t('Language'),
+      children: [
+        for (final (code, label) in [
+          ('', t('Same as your phone')),
+          for (final l in AppLanguage.values) (l.name, l.nativeName),
+        ])
+          Builder(
+            builder: (sheet) => LuxeRow(
+              key: Key('language-$code'),
+              title: label,
+              trailing: p.language == code
+                  ? const Icon(Icons.check_rounded, color: Luxe.gold, size: 20)
+                  : null,
+              onTap: () async {
+                Navigator.pop(sheet);
+                await services.user.update(p.copyWith(language: code));
+                // Reminder texts follow the language.
+                await services.replanReminders();
+              },
+            ),
+          ),
+      ],
+    );
+  }
 
   Future<void> _erase() async {
     final services = Services.of(context);
@@ -215,6 +246,40 @@ class _ProfileScreenState extends State<ProfileScreen>
                   style: TextStyle(color: Luxe.ash, fontSize: 12),
                 ),
               ),
+              SectionTitle(t('Language')),
+              LuxeRow(
+                key: const Key('language-row'),
+                leading: Icons.translate_rounded,
+                title: AppLanguage.resolve(p.language).nativeName,
+                subtitle: p.language.isEmpty ? t('Same as your phone') : null,
+                showChevron: true,
+                onTap: () => _pickLanguage(context, p),
+              ),
+              SectionTitle(t('Reminders')),
+              ListenableBuilder(
+                listenable: services.reminders,
+                builder: (context, _) {
+                  final r = services.reminders.settings;
+                  final on = [
+                    if (r.water) t('Water'),
+                    if (r.meals) t('Meals'),
+                    if (r.move) t('Move breaks'),
+                    if (r.workout) t('Workouts'),
+                  ];
+                  return LuxeRow(
+                    key: const Key('reminders-row'),
+                    leading: Icons.notifications_none_rounded,
+                    title: t('Water, meals, breaks and training'),
+                    subtitle: on.isEmpty ? t('Off') : on.join(' · '),
+                    showChevron: true,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RemindersScreen(),
+                      ),
+                    ),
+                  );
+                },
+              ),
               const SectionTitle('Coaching'),
               LuxeRow(
                 title: 'Voice coach',
@@ -265,7 +330,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                 LuxeRow(
                   key: Key('permission-${perm.name}'),
                   leading: permissionCopy(perm).icon,
-                  title: perm == AppPermission.camera ? 'Camera' : 'Bluetooth',
+                  title: switch (perm) {
+                    AppPermission.camera => 'Camera',
+                    AppPermission.bluetooth => 'Bluetooth',
+                    AppPermission.notifications => 'Notifications',
+                  },
                   subtitle: switch (_access[perm]) {
                     Access.granted => 'Allowed',
                     Access.blocked => 'Off · turn on in Settings',

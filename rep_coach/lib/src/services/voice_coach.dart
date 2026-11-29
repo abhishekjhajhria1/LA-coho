@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../l10n/i18n.dart';
+
 enum SpeechPriority { low, normal, high }
 
 class _Utterance {
@@ -33,6 +35,10 @@ class VoiceCoach {
     if (tts == null) return;
     try {
       await tts.awaitSpeakCompletion(true);
+      try {
+        // Speak in the app's language when the phone has that voice.
+        await tts.setLanguage(currentLanguage.speechLocale);
+      } catch (_) {}
       await tts.setSpeechRate(0.5);
       await tts.setPitch(1.0);
       await tts.setVolume(1.0);

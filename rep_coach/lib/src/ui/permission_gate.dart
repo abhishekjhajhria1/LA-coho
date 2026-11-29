@@ -31,6 +31,17 @@ PermissionCopy permissionCopy(AppPermission permission) => switch (permission) {
         'Camera access is turned off for RepUp. Turn it on in Settings to '
         'count reps with the camera.',
   ),
+  AppPermission.notifications => const PermissionCopy(
+    icon: Icons.notifications_none_rounded,
+    title: 'Little nudges,\nright on time.',
+    message:
+        'Reminders to drink water, eat well, move during long days and keep '
+        'your training going. Planned on this phone, never sent from a server.',
+    allow: 'Allow notifications',
+    blocked:
+        'Notifications are turned off for RepUp. Turn them on in Settings to '
+        'get reminders.',
+  ),
   AppPermission.bluetooth => const PermissionCopy(
     icon: Icons.bluetooth_rounded,
     title: 'Your crew,\nin the room.',

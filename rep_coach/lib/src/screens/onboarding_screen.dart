@@ -21,7 +21,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _busy = false;
   final _granted = <String>{};
 
-  static const _count = 5;
+  static const _count = 6;
 
   @override
   void dispose() {
@@ -53,6 +53,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() {
       _busy = false;
       if (access == Access.granted) _granted.add(permission.name);
+    });
+    _next();
+  }
+
+  /// Notifications on: start with water and a daily workout reminder.
+  Future<void> _allowReminders() async {
+    setState(() => _busy = true);
+    final services = Services.of(context);
+    final access = await services.permissions.request(
+      AppPermission.notifications,
+    );
+    if (access == Access.granted) {
+      await services.reminders.update(
+        services.reminders.settings.copyWith(water: true, workout: true),
+        await services.reminderContext(),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (access == Access.granted) _granted.add('notifications');
     });
     _next();
   }
@@ -129,6 +150,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         icon: Icons.favorite_border_rounded,
         primary: _granted.contains('health') ? 'Continue' : 'Connect Health',
         onPrimary: _granted.contains('health') ? _next : _connectHealth,
+        onSkip: _next,
+      ),
+      _Page(
+        eyebrow: 'Reminders',
+        title: permissionCopy(AppPermission.notifications).title,
+        body: permissionCopy(AppPermission.notifications).message,
+        icon: Icons.notifications_none_rounded,
+        primary: _granted.contains('notifications')
+            ? 'Continue'
+            : 'Allow notifications',
+        onPrimary: _granted.contains('notifications') ? _next : _allowReminders,
         onSkip: _next,
       ),
       _Page(

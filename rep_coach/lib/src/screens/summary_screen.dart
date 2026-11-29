@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../rust/api/types.dart';
+import '../services/permissions.dart';
+import '../services/wellness.dart';
 import '../services/workout_saver.dart';
+import '../ui/permission_gate.dart';
 import '../ui/luxe.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
@@ -41,10 +44,27 @@ class _SummaryScreenState extends State<SummaryScreen> {
     _saved = true;
     final services = Services.of(context);
     saveWorkout(services, widget.result, demo: widget.demo).then((r) {
-      // Friends nearby get the new workout on the next sync.
+      // Friends nearby get the new workout on the next sync, and reminders
+      // adapt (water after training, no workout nudge later today).
       unawaited(services.nearby.refreshBundle().catchError((Object _) {}));
+      if (!widget.demo) unawaited(services.replanReminders());
       if (mounted) setState(() => _rewards = r);
     });
+  }
+
+  bool _refuelSet = false;
+
+  Future<void> _remindToRefuel() async {
+    if (!await ensurePermission(context, AppPermission.notifications)) return;
+    if (!mounted) return;
+    final services = Services.of(context);
+    await services.reminders.remindToRefuel(
+      DateTime.now().add(const Duration(minutes: 45)),
+      await services.reminderContext(),
+    );
+    if (!mounted) return;
+    setState(() => _refuelSet = true);
+    showLuxeToast(context, "We'll remind you in 45 minutes.");
   }
 
   void _again() {
@@ -183,6 +203,22 @@ class _SummaryScreenState extends State<SummaryScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
               child: _RewardsCard(rewards: rewards),
+            ),
+          ],
+          if (!widget.demo && (r.reps > 0 || r.holdMs > 0)) ...[
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Luxe.gutter),
+              child: _RecoveryCard(
+                advice: RecoveryAdvice.forWorkout(
+                  durationMs: r.durationMs,
+                  calories: r.calories,
+                  averageBpm: hr?.averageBpm,
+                  maxHr: Services.of(context).user.profile.maxHr,
+                ),
+                reminderSet: _refuelSet,
+                onRemind: _remindToRefuel,
+              ),
             ),
           ],
           const SectionTitle('Detail'),
@@ -350,6 +386,75 @@ class _SummaryScreenState extends State<SummaryScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecoveryCard extends StatelessWidget {
+  const _RecoveryCard({
+    required this.advice,
+    required this.reminderSet,
+    required this.onRemind,
+  });
+  final RecoveryAdvice advice;
+  final bool reminderSet;
+  final VoidCallback onRemind;
+
+  @override
+  Widget build(BuildContext context) {
+    return LuxeCard(
+      key: const Key('recovery-card'),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(child: Eyebrow('Recovery')),
+              const Icon(Icons.water_drop_outlined, color: Luxe.gold, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                '${advice.waterMl} ml',
+                style: Luxe.display(22, color: Luxe.gold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(advice.headline, style: Luxe.display(26, height: 1.1)),
+          const SizedBox(height: 8),
+          Text(
+            advice.detail,
+            style: const TextStyle(color: Luxe.stone, height: 1.45),
+          ),
+          if (advice.eatSoon) ...[
+            const SizedBox(height: 16),
+            GestureDetector(
+              key: const Key('refuel-remind'),
+              onTap: reminderSet ? null : onRemind,
+              child: Row(
+                children: [
+                  Icon(
+                    reminderSet
+                        ? Icons.check_rounded
+                        : Icons.notifications_none_rounded,
+                    color: Luxe.gold,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    reminderSet ? 'Reminder set' : 'Remind me to refuel',
+                    style: const TextStyle(
+                      color: Luxe.gold,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

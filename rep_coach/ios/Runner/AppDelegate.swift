@@ -2,6 +2,7 @@ import AVFoundation
 import CoreBluetooth
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -37,7 +38,11 @@ final class RepUpPermissions: NSObject, CBCentralManagerDelegate {
     let permission = args?["permission"] as? String ?? ""
     switch call.method {
     case "status":
-      result(status(permission))
+      if permission == "notifications" {
+        notificationStatus { result($0) }
+      } else {
+        result(status(permission))
+      }
     case "request":
       request(permission, result: result)
     case "openSettings":
@@ -71,6 +76,19 @@ final class RepUpPermissions: NSObject, CBCentralManagerDelegate {
     }
   }
 
+  private func notificationStatus(_ done: @escaping (String) -> Void) {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let value: String
+      switch settings.authorizationStatus {
+      case .authorized, .provisional, .ephemeral: value = "granted"
+      case .notDetermined: value = "unknown"
+      case .denied: value = "blocked"
+      @unknown default: value = "unknown"
+      }
+      DispatchQueue.main.async { done(value) }
+    }
+  }
+
   private func request(_ permission: String, result: @escaping FlutterResult) {
     switch permission {
     case "camera":
@@ -87,6 +105,10 @@ final class RepUpPermissions: NSObject, CBCentralManagerDelegate {
       central = CBCentralManager(
         delegate: self, queue: nil,
         options: [CBCentralManagerOptionShowPowerAlertKey: false])
+    case "notifications":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+        self.notificationStatus { result($0) }
+      }
     default:
       result("granted")
     }

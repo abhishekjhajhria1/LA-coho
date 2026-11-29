@@ -3,6 +3,7 @@
 
 pub mod exercises;
 pub mod health;
+pub mod i18n;
 pub mod progress;
 pub mod session;
 pub mod types;

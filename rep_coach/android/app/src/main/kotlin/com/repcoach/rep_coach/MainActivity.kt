@@ -65,6 +65,12 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun androidPermissions(permission: String): Array<String> = when (permission) {
         "camera" -> arrayOf(Manifest.permission.CAMERA)
+        // Notifications need a runtime permission from Android 13.
+        "notifications" -> if (android.os.Build.VERSION.SDK_INT >= 33) {
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyArray()
+        }
         // One "Nearby devices" prompt covers all three on Android 12+.
         "bluetooth" -> arrayOf(
             Manifest.permission.BLUETOOTH_SCAN,
@@ -78,6 +84,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun status(permission: String): String {
         val perms = androidPermissions(permission)
+        if (perms.isEmpty()) return "granted"
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }

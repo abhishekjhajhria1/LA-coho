@@ -155,6 +155,7 @@ class ProgramScreen extends StatelessWidget {
     final navigator = Navigator.of(context);
     final voice = Services.of(context).user.profile.voiceCoach;
     final results = <WorkoutResult>[];
+    var lastDrinkAt = 0;
     for (final (i, step) in program.steps.indexed) {
       final info = exerciseInfo(kind: step.exercise);
       final result = await navigator.push<WorkoutResult>(
@@ -174,9 +175,14 @@ class ProgramScreen extends StatelessWidget {
       final last = i == program.steps.length - 1;
       if (!last && step.restAfter > 0) {
         final next = exerciseInfo(kind: program.steps[i + 1].exercise);
+        // Every ~8 minutes of program, suggest water during the rest.
+        final elapsed = results.fold<int>(0, (s, r) => s + r.durationMs);
+        final drink = elapsed - lastDrinkAt >= 8 * 60000;
+        if (drink) lastDrinkAt = elapsed;
         final keepGoing = await navigator.push<bool>(
           MaterialPageRoute(
-            builder: (_) => RestScreen(seconds: step.restAfter, next: next),
+            builder: (_) =>
+                RestScreen(seconds: step.restAfter, next: next, hydrate: drink),
           ),
         );
         if (keepGoing == false) break;
@@ -318,9 +324,17 @@ class _StepTile extends StatelessWidget {
 
 /// Countdown between program steps.
 class RestScreen extends StatefulWidget {
-  const RestScreen({super.key, required this.seconds, required this.next});
+  const RestScreen({
+    super.key,
+    required this.seconds,
+    required this.next,
+    this.hydrate = false,
+  });
   final int seconds;
   final ExerciseInfo next;
+
+  /// Suggest a drink of water during this rest.
+  final bool hydrate;
 
   @override
   State<RestScreen> createState() => _RestScreenState();
@@ -377,6 +391,23 @@ class _RestScreenState extends State<RestScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Luxe.stone, height: 1.45),
               ),
+              if (widget.hydrate) ...[
+                const SizedBox(height: 28),
+                const Row(
+                  key: Key('rest-hydrate'),
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.water_drop_outlined, color: Luxe.gold, size: 18),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Good moment for a few sips of water.',
+                        style: TextStyle(color: Luxe.gold),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const Spacer(),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
@@ -431,6 +462,7 @@ class _ProgramSummaryScreenState extends State<ProgramSummaryScreen> {
       _xp += rewards.xpGained;
       _badges.addAll(rewards.newBadges);
     }
+    if (!widget.demo) unawaited(services.replanReminders());
     if (mounted) setState(() {});
   }
 

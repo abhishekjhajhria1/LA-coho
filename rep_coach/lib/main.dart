@@ -12,6 +12,7 @@ import 'src/services/heart_rate.dart';
 import 'src/services/history_store.dart';
 import 'src/services/permissions.dart';
 import 'src/services/profile_store.dart';
+import 'src/services/reminders.dart';
 import 'src/services/voice_coach.dart';
 import 'src/ui/luxe.dart';
 
@@ -34,6 +35,8 @@ Future<void> _start() async {
       heartRate: BleHeartRateMonitor(),
       health: PlatformHealthService(),
       permissions: PlatformPermissions(),
+      reminderStore: PrefsReminderStore(),
+      notifications: LocalNotificationScheduler(),
     );
     await services.init();
     runApp(RepUpApp(services: services));
