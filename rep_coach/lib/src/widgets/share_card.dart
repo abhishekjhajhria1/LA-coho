@@ -77,6 +77,7 @@ class ShareCard extends StatelessWidget {
 
     TextStyle serif(double size, [Color? color]) => TextStyle(
       fontFamily: Luxe.serif,
+      fontFamilyFallback: Luxe.fallback,
       fontSize: size,
       height: 1,
       color: color ?? c.fg,
@@ -84,9 +85,10 @@ class ShareCard extends StatelessWidget {
     );
     TextStyle label([Color? color]) => TextStyle(
       fontFamily: Luxe.sans,
+      fontFamilyFallback: Luxe.fallback,
       fontSize: 8.5,
       fontWeight: FontWeight.w600,
-      letterSpacing: 1.8,
+      letterSpacing: Luxe.tracking(1.8),
       color: color ?? c.muted,
     );
 

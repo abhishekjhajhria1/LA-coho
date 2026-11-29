@@ -1,6 +1,8 @@
 // Renders key screens to PNGs with the real fonts, for design review:
 //   REPUP_SHOTS=/some/dir flutter test test/screenshots_test.dart
-// Skipped unless REPUP_SHOTS is set.
+// Skipped unless REPUP_SHOTS is set. REPUP_SHOTS_LANG=hi|es|fr|de renders a
+// translation; REPUP_SHOTS_FALLBACK_FONT=/path/to/NotoSansDevanagari.ttf
+// stands in for the phone's own fallback font (needed for Hindi).
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,9 +11,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rep_coach/src/app.dart';
+import 'package:rep_coach/src/l10n/i18n.dart';
+import 'package:rep_coach/src/ui/luxe.dart';
 import 'package:rep_coach/src/rust/api/exercises.dart';
 import 'package:rep_coach/src/rust/api/types.dart';
 import 'package:rep_coach/src/screens/exercise_detail_screen.dart';
+import 'package:rep_coach/src/screens/reminders_screen.dart';
 import 'package:rep_coach/src/screens/share_card_screen.dart';
 import 'package:rep_coach/src/screens/summary_screen.dart';
 import 'package:rep_coach/src/screens/workout_screen.dart';
@@ -21,6 +26,7 @@ import 'package:rep_coach/src/services/heart_rate.dart';
 import 'package:rep_coach/src/services/history_store.dart';
 import 'package:rep_coach/src/services/permissions.dart';
 import 'package:rep_coach/src/services/profile_store.dart';
+import 'package:rep_coach/src/services/reminders.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
 import 'package:rep_coach/src/workout/workout_plan.dart';
 
@@ -29,6 +35,8 @@ import 'summary_test.dart' show squatResult;
 import 'test_helpers.dart';
 
 final _dir = Platform.environment['REPUP_SHOTS'];
+final _lang = Platform.environment['REPUP_SHOTS_LANG'] ?? '';
+final _fallback = Platform.environment['REPUP_SHOTS_FALLBACK_FONT'];
 
 Future<void> _loadFonts() async {
   Future<void> load(String family, List<String> files) async {
@@ -46,6 +54,9 @@ Future<void> _loadFonts() async {
     'assets/fonts/InstrumentSerif-Regular.ttf',
     'assets/fonts/InstrumentSerif-Italic.ttf',
   ]);
+  // Phones have a system font for scripts these fonts lack; tests don't.
+  final fallback = _fallback;
+  if (fallback != null) await load(Luxe.fallback.first, [fallback]);
   await load('MaterialIcons', [
     '/opt/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   ]);
@@ -59,7 +70,8 @@ Future<void> _shot(WidgetTester tester, String name) async {
   await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('$_dir/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+    final suffix = _lang.isEmpty ? '' : '-$_lang';
+    File('$_dir/$name$suffix.png').writeAsBytesSync(png!.buffer.asUint8List());
   });
 }
 
@@ -81,8 +93,12 @@ WorkoutRecord _rec(ExerciseKind e, int daysAgo, int reps, double q) =>
       calories: reps * 0.5,
     );
 
-Future<AppServices> _services({bool onboarded = true}) async {
+Future<AppServices> _services({
+  bool onboarded = true,
+  ReminderSettings reminders = const ReminderSettings(),
+}) async {
   final s = AppServices(
+    reminderStore: MemoryReminderStore(reminders),
     history: MemoryHistoryStore([
       _rec(ExerciseKind.squat, 0, 30, 92),
       _rec(ExerciseKind.pushUp, 1, 24, 88),
@@ -96,6 +112,7 @@ Future<AppServices> _services({bool onboarded = true}) async {
       UserProfile(
         name: 'Abhishek',
         onboarded: onboarded,
+        language: _lang,
         healthConnected: true,
       ),
     ),
@@ -148,9 +165,9 @@ void main() {
     await tester.pumpWidget(_app(s));
     await tester.pumpAndSettle();
     await _shot(tester, '01-onboarding');
-    await tester.tap(find.text('Begin'));
+    await tester.tap(find.text(t('Begin')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Allow camera'));
+    await tester.tap(find.text(t('Allow camera')));
     await tester.pumpAndSettle();
     await _shot(tester, '02-onboarding-nearby');
   });
@@ -234,7 +251,7 @@ void main() {
     });
     await tester.pumpWidget(_app(s));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Crew'));
+    await tester.tap(find.text(t('Crew')));
     await tester.pumpAndSettle();
     await _shot(tester, '07-crew');
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
@@ -264,11 +281,25 @@ void main() {
     final s = await _services();
     await tester.pumpWidget(_app(s));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Progress'));
+    await tester.tap(find.text(t('Progress')));
     await tester.pumpAndSettle();
     await _shot(tester, '11-progress');
-    await tester.tap(find.text('You'));
+    await tester.tap(find.text(t('You')));
     await tester.pumpAndSettle();
     await _shot(tester, '12-you');
+  });
+
+  testWidgets('reminders', skip: skip != null, (tester) async {
+    _phone(tester);
+    final s = await _services(
+      reminders: const ReminderSettings(
+        water: true,
+        meals: true,
+        workout: true,
+      ),
+    );
+    await tester.pumpWidget(_app(s, home: const RemindersScreen()));
+    await tester.pumpAndSettle();
+    await _shot(tester, '13-reminders');
   });
 }

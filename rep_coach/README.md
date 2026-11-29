@@ -32,6 +32,26 @@ chest up, stop your hips sagging, slow the way down, and more.
 - **Coach-suggested targets** (progressive overload) from your last session.
 - A results screen with tips for your most common faults.
 
+### Smart reminders
+- **During a workout** the coach suggests water about every 10 minutes of
+  activity (every 7 when your heart rate is high), always at a natural pause:
+  rest, the countdown, or when the target is reached. It suggests a **breather**
+  when your form fades or your reps slow within a set, and asks you to **ease
+  off** when your heart rate stays above 92% of maximum.
+- **After a workout** the results screen suggests how much to drink and whether
+  to eat soon, and can remind you to refuel in 45 minutes.
+- **Through the day**, optional local notifications for water, meals, movement
+  breaks and training, planned around what you did. You get more water after
+  training, a protein-focused meal after a workout, no move break right after
+  one, and no workout nudge once you've trained. The wording follows your
+  readiness and streak. Everything is planned on the phone; nothing comes from
+  a server.
+
+### Languages
+- **English, हिन्दी, Español, Français, Deutsch**. By default RepUp follows the
+  phone's language; change it under You → Language. The coach's voice, exercise
+  guides, readiness text, dates and reminders all switch too.
+
 ### Wearables & health
 - **Live heart rate** from any Bluetooth LE strap or watch broadcasting heart
   rate: BPM, zones, time in zone and HR-based calories.
@@ -59,8 +79,8 @@ chest up, stop your hips sagging, slow the way down, and more.
 - Pose detection runs **on-device** (Google ML Kit). No video is recorded.
 - **No internet permission** in release builds. Plugins' usage logging, such as
   ML Kit's, is removed in the manifest.
-- **Asked in context**: first launch walks through camera, Bluetooth and Health,
-  each skippable. Later, RepUp explains why before the system prompt (starting
+- **Asked in context**: first launch walks through camera, Bluetooth, Health and
+  notifications, each skippable. Later, RepUp explains why before the system prompt (starting
   a camera workout, searching nearby, pairing a sensor) and points to Settings
   if access was turned off.
 - **Erase all data** under You → Privacy.
@@ -132,6 +152,7 @@ The Rust crate (`rust/src/engine`):
 - **exercises**: thresholds and coaching text for all 16 movements
 - **health**: BLE heart-rate decoding, zones, training load, calories, readiness
 - **progress**: XP, levels, badges, personal records, streaks, target suggestions
+- **i18n**: engine text in five languages (`strings.tsv`, keyed by the English)
 - **synth**: synthetic athletes for tests and demo mode
 
 ## Project layout
@@ -142,7 +163,9 @@ rep_coach/
 │   ├── pose/          camera + ML Kit source, demo source
 │   ├── workout/       plans (sets/AMRAP/Tabata) and WorkoutController
 │   ├── services/      voice coach, history, profile, heart rate (BLE), health,
-│   │                  progress, crew (codes), nearby (BLE sync), permissions
+│   │                  progress, crew (codes), nearby (BLE sync), permissions,
+│   │                  wellness (in-workout coach), reminders (notifications)
+│   ├── l10n/          t()/tf()/tp(), the T widget, strings.tsv → strings.g.dart
 │   ├── screens/       onboarding, train, exercise, workout, results, share card,
 │   │                  programs, progress, you, community/crew
 │   ├── ui/            design system (luxe.dart) and permission prompts
@@ -152,6 +175,7 @@ rep_coach/
 ├── rust/              Rust crate `rep_core` (engine + Flutter API)
 ├── rust_builder/      cargokit: builds Rust during Gradle/Xcode builds
 ├── test/              Dart tests (use the real Rust engine)
+├── tool/              gen_strings.dart, untranslated.dart (translation tools)
 └── integration_test/  on-device smoke test
 ```
 
@@ -178,12 +202,32 @@ from a small channel in `ios/Runner/AppDelegate.swift`.
 ### Tests
 
 ```bash
-cd rust && cargo test --release                              # engine: 68 tests
-cd rust && cargo build --release && cd .. && flutter test   # app: 43 tests
+cd rust && cargo test --release                              # engine: 72 tests
+cd rust && cargo build --release && cd .. && flutter test   # app: 80 tests
 cd android && ./gradlew :app:testDebugUnitTest               # crash report parser
 flutter test integration_test                                # on a phone/emulator
 REPUP_SHOTS=/tmp/shots flutter test test/screenshots_test.dart   # design screenshots
+REPUP_SHOTS=/tmp/shots REPUP_SHOTS_LANG=hi \
+  REPUP_SHOTS_FALLBACK_FONT=/path/NotoSansDevanagari-Regular.ttf \
+  flutter test test/screenshots_test.dart                    # in Hindi
 ```
+
+### Translations
+
+App text is written in English and wrapped: `t('Save')`, `tf('Level {0}', [n])`,
+`tp(n, '{0} day', '{0} days')` or `const T('Save')` for a `Text`. English is the
+key; Hindi, Spanish, French and German live in `lib/src/l10n/strings.tsv`
+(one row per string, tab-separated). After adding or changing text:
+
+```bash
+dart run tool/gen_strings.dart --missing   # strings that still need translating
+dart run tool/gen_strings.dart             # rebuild lib/src/l10n/strings.g.dart
+dart run tool/untranslated.dart            # visible text that isn't wrapped yet
+```
+
+`test/i18n_test.dart` fails if any wrapped string lacks a translation or
+changes its `{0}` placeholders. Engine text (guides, cues, readiness) is in
+`rust/src/engine/strings.tsv` with its own test.
 
 ### Changing the Rust API
 
@@ -205,3 +249,7 @@ flutter_rust_bridge_codegen generate
 - Tracks a single person.
 - Nearby sync works while RepUp is open on both phones (not in the background).
 - Readiness and calories are estimates, not medical advice.
+- Reminders are planned a week ahead and refreshed each time you open RepUp or
+  finish a workout. Android may deliver them a few minutes late to save battery.
+- Hydration and food suggestions are general guidance, not medical or dietary
+  advice.

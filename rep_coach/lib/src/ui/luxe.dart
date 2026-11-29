@@ -27,6 +27,10 @@ abstract final class Luxe {
   static const serif = 'Instrument Serif';
   static const sans = 'Inter';
 
+  /// For scripts Inter and Instrument Serif lack (Hindi). Phones fall back
+  /// to their own fonts anyway; naming one keeps renders consistent.
+  static const fallback = ['Noto Sans Devanagari'];
+
   static const radius = 22.0;
   static const radiusSmall = 14.0;
   static const gutter = 24.0;
@@ -38,6 +42,7 @@ abstract final class Luxe {
     double? height,
   }) => TextStyle(
     fontFamily: serif,
+    fontFamilyFallback: fallback,
     fontSize: size,
     height: height ?? 1.0,
     color: color,
@@ -47,6 +52,7 @@ abstract final class Luxe {
   /// Small uppercase label above a section or value.
   static const eyebrow = TextStyle(
     fontFamily: sans,
+    fontFamilyFallback: fallback,
     fontSize: 11,
     fontWeight: FontWeight.w600,
     letterSpacing: 1.8,
@@ -54,6 +60,10 @@ abstract final class Luxe {
   );
 
   static const tabular = [FontFeature.tabularFigures()];
+
+  /// Wide tracking suits uppercase Latin labels but breaks up Devanagari.
+  static double tracking(double latin) =>
+      currentLanguage == AppLanguage.hi ? 0.2 : latin;
 }
 
 ThemeData buildLuxeTheme() {
@@ -84,54 +94,93 @@ ThemeData buildLuxeTheme() {
   );
   const sans = Luxe.sans;
   final text = const TextTheme(
-    displayLarge: TextStyle(fontFamily: Luxe.serif, fontSize: 64, height: 1),
-    displayMedium: TextStyle(fontFamily: Luxe.serif, fontSize: 48, height: 1),
-    displaySmall: TextStyle(fontFamily: Luxe.serif, fontSize: 38, height: 1.05),
-    headlineLarge: TextStyle(fontFamily: Luxe.serif, fontSize: 34, height: 1.1),
+    displayLarge: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: Luxe.serif,
+      fontSize: 64,
+      height: 1,
+    ),
+    displayMedium: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: Luxe.serif,
+      fontSize: 48,
+      height: 1,
+    ),
+    displaySmall: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: Luxe.serif,
+      fontSize: 38,
+      height: 1.05,
+    ),
+    headlineLarge: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: Luxe.serif,
+      fontSize: 34,
+      height: 1.1,
+    ),
     headlineMedium: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: Luxe.serif,
       fontSize: 28,
       height: 1.1,
     ),
     headlineSmall: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: Luxe.serif,
       fontSize: 24,
       height: 1.15,
     ),
     titleLarge: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 18,
       fontWeight: FontWeight.w600,
     ),
     titleMedium: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 16,
       fontWeight: FontWeight.w500,
     ),
     titleSmall: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 14,
       fontWeight: FontWeight.w500,
     ),
-    bodyLarge: TextStyle(fontFamily: sans, fontSize: 16, height: 1.45),
-    bodyMedium: TextStyle(fontFamily: sans, fontSize: 14, height: 1.45),
+    bodyLarge: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: sans,
+      fontSize: 16,
+      height: 1.45,
+    ),
+    bodyMedium: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
+      fontFamily: sans,
+      fontSize: 14,
+      height: 1.45,
+    ),
     bodySmall: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 12,
       height: 1.4,
       color: Luxe.stone,
     ),
     labelLarge: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 15,
       fontWeight: FontWeight.w600,
     ),
     labelMedium: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 13,
       fontWeight: FontWeight.w500,
     ),
     labelSmall: TextStyle(
+      fontFamilyFallback: Luxe.fallback,
       fontFamily: sans,
       fontSize: 11,
       fontWeight: FontWeight.w600,
@@ -144,6 +193,7 @@ ThemeData buildLuxeTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: sans,
+    fontFamilyFallback: Luxe.fallback,
     textTheme: text.copyWith(
       displayLarge: text.displayLarge?.copyWith(fontFamily: Luxe.serif),
       displayMedium: text.displayMedium?.copyWith(fontFamily: Luxe.serif),
@@ -169,6 +219,7 @@ ThemeData buildLuxeTheme() {
       foregroundColor: Luxe.ivory,
       systemOverlayStyle: SystemUiOverlayStyle.light,
       titleTextStyle: TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 13,
         fontWeight: FontWeight.w600,
@@ -194,6 +245,7 @@ ThemeData buildLuxeTheme() {
         disabledForegroundColor: Luxe.ash,
         minimumSize: const Size.fromHeight(56),
         textStyle: const TextStyle(
+          fontFamilyFallback: Luxe.fallback,
           fontFamily: Luxe.sans,
           fontSize: 15,
           fontWeight: FontWeight.w600,
@@ -209,6 +261,7 @@ ThemeData buildLuxeTheme() {
         minimumSize: const Size.fromHeight(52),
         side: const BorderSide(color: Luxe.lineStrong),
         textStyle: const TextStyle(
+          fontFamilyFallback: Luxe.fallback,
           fontFamily: Luxe.sans,
           fontSize: 15,
           fontWeight: FontWeight.w500,
@@ -220,6 +273,7 @@ ThemeData buildLuxeTheme() {
       style: TextButton.styleFrom(
         foregroundColor: Luxe.gold,
         textStyle: const TextStyle(
+          fontFamilyFallback: Luxe.fallback,
           fontFamily: Luxe.sans,
           fontSize: 14,
           fontWeight: FontWeight.w600,
@@ -236,12 +290,14 @@ ThemeData buildLuxeTheme() {
       side: const BorderSide(color: Luxe.line),
       shape: pill,
       labelStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 13,
         fontWeight: FontWeight.w500,
         color: Luxe.ivory,
       ),
       secondaryLabelStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 13,
         fontWeight: FontWeight.w600,
@@ -263,6 +319,7 @@ ThemeData buildLuxeTheme() {
         ),
         textStyle: const WidgetStatePropertyAll(
           TextStyle(
+            fontFamilyFallback: Luxe.fallback,
             fontFamily: Luxe.sans,
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -295,12 +352,14 @@ ThemeData buildLuxeTheme() {
       textColor: Luxe.ivory,
       contentPadding: EdgeInsets.zero,
       titleTextStyle: TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 15,
         fontWeight: FontWeight.w500,
         color: Luxe.ivory,
       ),
       subtitleTextStyle: TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 13,
         color: Luxe.stone,
@@ -310,8 +369,14 @@ ThemeData buildLuxeTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Luxe.surface,
-      labelStyle: const TextStyle(color: Luxe.stone),
-      hintStyle: const TextStyle(color: Luxe.ash),
+      labelStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
+        color: Luxe.stone,
+      ),
+      hintStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
+        color: Luxe.ash,
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Luxe.radiusSmall),
         borderSide: const BorderSide(color: Luxe.line),
@@ -333,11 +398,13 @@ ThemeData buildLuxeTheme() {
         side: const BorderSide(color: Luxe.line),
       ),
       titleTextStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.serif,
         fontSize: 26,
         color: Luxe.ivory,
       ),
       contentTextStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         fontSize: 14,
         color: Luxe.stone,
@@ -356,6 +423,7 @@ ThemeData buildLuxeTheme() {
     snackBarTheme: SnackBarThemeData(
       backgroundColor: Luxe.ivory,
       contentTextStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
         fontFamily: Luxe.sans,
         color: Luxe.ink,
         fontWeight: FontWeight.w500,
@@ -384,7 +452,11 @@ ThemeData buildLuxeTheme() {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Luxe.line),
       ),
-      textStyle: const TextStyle(color: Luxe.ivory, fontSize: 12),
+      textStyle: const TextStyle(
+        fontFamilyFallback: Luxe.fallback,
+        color: Luxe.ivory,
+        fontSize: 12,
+      ),
     ),
   );
 }
@@ -398,8 +470,13 @@ class Eyebrow extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(t(text).toUpperCase(), style: Luxe.eyebrow.copyWith(color: color));
+  Widget build(BuildContext context) => Text(
+    t(text).toUpperCase(),
+    style: Luxe.eyebrow.copyWith(
+      color: color,
+      letterSpacing: Luxe.tracking(1.8),
+    ),
+  );
 }
 
 /// Screen header: eyebrow over a serif headline, with optional actions.
