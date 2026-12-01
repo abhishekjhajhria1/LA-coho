@@ -2,7 +2,8 @@
 //   REPUP_SHOTS=/some/dir flutter test test/screenshots_test.dart
 // Skipped unless REPUP_SHOTS is set. REPUP_SHOTS_LANG=hi|es|fr|de renders a
 // translation; REPUP_SHOTS_FALLBACK_FONT=/path/to/NotoSansDevanagari.ttf
-// stands in for the phone's own fallback font (needed for Hindi).
+// stands in for the phone's own fallback font (needed for Hindi);
+// REPUP_SHOTS_SCALE=3 renders at 3x (store screenshots).
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -37,6 +38,8 @@ import 'test_helpers.dart';
 final _dir = Platform.environment['REPUP_SHOTS'];
 final _lang = Platform.environment['REPUP_SHOTS_LANG'] ?? '';
 final _fallback = Platform.environment['REPUP_SHOTS_FALLBACK_FONT'];
+final _scale =
+    double.tryParse(Platform.environment['REPUP_SHOTS_SCALE'] ?? '') ?? 2;
 
 Future<void> _loadFonts() async {
   Future<void> load(String family, List<String> files) async {
@@ -68,7 +71,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
   final boundary =
       _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 2);
+    final image = await boundary.toImage(pixelRatio: _scale);
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
     final suffix = _lang.isEmpty ? '' : '-$_lang';
     File('$_dir/$name$suffix.png').writeAsBytesSync(png!.buffer.asUint8List());

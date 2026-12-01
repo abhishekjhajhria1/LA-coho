@@ -28,6 +28,17 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /**
+     * Health Connect opens the app to show why it asks for health data; the
+     * Flutter side answers with the privacy screen.
+     */
+    override fun getInitialRoute(): String? = when (intent?.action) {
+        "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE",
+        Intent.ACTION_VIEW_PERMISSION_USAGE,
+        -> "/privacy"
+        else -> super.getInitialRoute()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger

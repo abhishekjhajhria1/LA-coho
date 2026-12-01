@@ -150,6 +150,13 @@ const Map<String, List<String>> kStrings = {
         'Le Bluetooth (« Appareils à proximité ») est désactivé pour RepUp. Activez-le dans les Réglages pour synchroniser avec vos amis à proximité.',
         'Bluetooth („Geräte in der Nähe“) ist für RepUp ausgeschaltet. Schalte es in den Einstellungen ein, um mit Freunden in der Nähe zu synchronisieren.',
       ],
+  'Bluetooth connects heart-rate sensors, and syncs with friends nearby when you choose to. Only your crew card, recent workouts and challenge scores are exchanged, directly between phones.':
+      [
+        'ब्लूटूथ हार्ट रेट सेंसर जोड़ता है, और आपके चाहने पर पास के दोस्तों से सिंक करता है। सिर्फ़ आपका क्रू कार्ड, हाल के वर्कआउट और चैलेंज स्कोर सीधे फ़ोन से फ़ोन साझा होते हैं।',
+        'El Bluetooth conecta sensores de frecuencia cardiaca y, cuando tú quieres, sincroniza con amigos cercanos. Solo se intercambian tu tarjeta, tus entrenamientos recientes y las puntuaciones de los retos, directamente entre teléfonos.',
+        'Le Bluetooth connecte les capteurs cardio et, quand vous le choisissez, synchronise avec vos amis à proximité. Seuls votre carte d\'équipe, vos séances récentes et les scores des défis sont échangés, directement entre téléphones.',
+        'Bluetooth verbindet Pulssensoren und synchronisiert, wenn du es möchtest, mit Freunden in der Nähe. Ausgetauscht werden nur deine Crew-Karte, deine letzten Trainings und Challenge-Ergebnisse, direkt von Handy zu Handy.',
+      ],
   'Bluetooth is not available on this device.': [
     'इस डिवाइस पर ब्लूटूथ उपलब्ध नहीं है।',
     'El Bluetooth no está disponible en este dispositivo.',
@@ -408,6 +415,13 @@ const Map<String, List<String>> kStrings = {
     'Effacer toutes les données',
     'Alle Daten löschen',
   ],
+  'Erase everything at any time under You → Privacy; uninstalling RepUp deletes its data too. Your phone’s own backup may include RepUp, as it does other apps.':
+      [
+        '\'आप\' → \'गोपनीयता\' में जाकर कभी भी सब कुछ मिटा सकते हैं; RepUp को अनइंस्टॉल करने से भी उसका डेटा मिट जाता है। दूसरे ऐप की तरह, आपके फ़ोन के अपने बैकअप में RepUp शामिल हो सकता है।',
+        'Bórralo todo cuando quieras en Tú → Privacidad; desinstalar RepUp también elimina sus datos. La copia de seguridad de tu teléfono puede incluir RepUp, como cualquier otra app.',
+        'Effacez tout à tout moment dans Vous → Confidentialité ; désinstaller RepUp supprime aussi ses données. La sauvegarde de votre téléphone peut inclure RepUp, comme pour les autres apps.',
+        'Lösche jederzeit alles unter Du → Datenschutz; beim Deinstallieren werden die Daten ebenfalls gelöscht. Das Backup deines Handys kann RepUp enthalten, wie andere Apps auch.',
+      ],
   'Erase everything?': [
     'सब कुछ मिटा दें?',
     '¿Borrarlo todo?',
@@ -605,6 +619,12 @@ const Map<String, List<String>> kStrings = {
     'Health Connect',
     'Health Connect',
   ],
+  'Health data': [
+    'हेल्थ डेटा',
+    'Datos de salud',
+    'Données de santé',
+    'Gesundheitsdaten',
+  ],
   'Health data is not available on this device.': [
     'इस डिवाइस पर हेल्थ डेटा उपलब्ध नहीं है।',
     'Los datos de salud no están disponibles en este dispositivo.',
@@ -655,6 +675,12 @@ const Map<String, List<String>> kStrings = {
     'Horas de sueño',
     'Heures de sommeil',
     'Stunden Schlaf',
+  ],
+  'How RepUp handles your data': [
+    'RepUp आपके डेटा के साथ क्या करता है',
+    'Cómo trata RepUp tus datos',
+    'Comment RepUp traite vos données',
+    'So geht RepUp mit deinen Daten um',
   ],
   'How to do it': ['कैसे करें', 'Cómo se hace', 'Comment faire', 'So geht\'s'],
   'I just did {0} on RepUp.': [
@@ -926,6 +952,12 @@ const Map<String, List<String>> kStrings = {
     'Désactivé · activez-le dans les Réglages',
     'Aus · in den Einstellungen einschalten',
   ],
+  'On this phone': [
+    'इसी फ़ोन पर',
+    'En este teléfono',
+    'Sur ce téléphone',
+    'Auf diesem Handy',
+  ],
   'One on one. The best single set wins.': [
     'आमने-सामने। सबसे अच्छा एक सेट जीतता है।',
     'Uno contra uno. Gana la mejor serie.',
@@ -953,6 +985,7 @@ const Map<String, List<String>> kStrings = {
     'RECORD PERSONNEL',
     'PERSÖNLICHER REKORD',
   ],
+  'PRIVACY': ['गोपनीयता', 'PRIVACIDAD', 'CONFIDENTIALITÉ', 'DATENSCHUTZ'],
   'PROGRAM': ['प्रोग्राम', 'PROGRAMA', 'PROGRAMME', 'PROGRAMM'],
   'Pair a sensor': [
     'सेंसर जोड़ें',
@@ -1074,6 +1107,12 @@ const Map<String, List<String>> kStrings = {
     'Erinnerung gesetzt',
   ],
   'Reminders': ['रिमाइंडर', 'Recordatorios', 'Rappels', 'Erinnerungen'],
+  'Reminders are planned and shown by this phone.': [
+    'रिमाइंडर इसी फ़ोन पर तय होते हैं और यहीं दिखते हैं।',
+    'Los recordatorios los planifica y muestra este teléfono.',
+    'Les rappels sont planifiés et affichés par ce téléphone.',
+    'Erinnerungen werden von diesem Handy geplant und angezeigt.',
+  ],
   'Reminders to drink water, eat well, move during long days and keep your training going. Planned on this phone, never sent from a server.':
       [
         'पानी पीने, अच्छा खाने, लंबे दिनों में चलने-फिरने और ट्रेनिंग जारी रखने के रिमाइंडर। इसी फ़ोन पर तय होते हैं, किसी सर्वर से नहीं भेजे जाते।',
@@ -1106,6 +1145,13 @@ const Map<String, List<String>> kStrings = {
     'RepUp n\'a pas pu démarrer.',
     'RepUp konnte nicht starten.',
   ],
+  'RepUp has no account, no server and no internet access. Everything it knows stays on this phone.':
+      [
+        'RepUp में न कोई अकाउंट है, न सर्वर, न इंटरनेट। वह जो कुछ भी जानता है, इसी फ़ोन पर रहता है।',
+        'RepUp no tiene cuenta, ni servidor, ni acceso a internet. Todo lo que sabe se queda en este teléfono.',
+        'RepUp n\'a ni compte, ni serveur, ni accès à Internet. Tout ce qu\'il sait reste sur ce téléphone.',
+        'RepUp hat kein Konto, keinen Server und keinen Internetzugriff. Alles, was es weiß, bleibt auf diesem Handy.',
+      ],
   'RepUp needs Bluetooth permission to find friends nearby.': [
     'पास के दोस्तों को ढूँढने के लिए RepUp को ब्लूटूथ की अनुमति चाहिए।',
     'RepUp necesita permiso de Bluetooth para encontrar amigos cerca.',
@@ -1433,6 +1479,13 @@ const Map<String, List<String>> kStrings = {
     'La meilleure série l\'emporte.',
     'Der beste Einzelsatz gewinnt.',
   ],
+  'The camera is analysed on the phone to count reps and check your form. Video is never recorded, stored or sent.':
+      [
+        'रेप्स गिनने और फ़ॉर्म जाँचने के लिए कैमरा फ़ोन पर ही विश्लेषित होता है। वीडियो कभी रिकॉर्ड, सेव या भेजा नहीं जाता।',
+        'La cámara se analiza en el teléfono para contar repeticiones y revisar tu técnica. El vídeo nunca se graba, guarda ni envía.',
+        'La caméra est analysée sur le téléphone pour compter les répétitions et vérifier votre forme. La vidéo n\'est jamais enregistrée, stockée ni envoyée.',
+        'Die Kamera wird auf dem Handy ausgewertet, um Wiederholungen zu zählen und deine Haltung zu prüfen. Video wird nie aufgezeichnet, gespeichert oder gesendet.',
+      ],
   'This deletes all saved workouts on this device.': [
     'इससे इस डिवाइस पर सेव सभी वर्कआउट मिट जाएँगे।',
     'Esto borra todos los entrenamientos guardados en este dispositivo.',
@@ -1649,6 +1702,13 @@ const Map<String, List<String>> kStrings = {
         'Quand vos amis sont proches, RepUp synchronise défis et progrès directement entre téléphones par Bluetooth, et lit les ceintures cardio. Pas de compte, pas de cloud.',
         'Wenn Freunde in der Nähe sind, synchronisiert RepUp Challenges und Fortschritt direkt von Handy zu Handy über Bluetooth und liest Pulsgurte aus. Keine Konten, keine Cloud.',
       ],
+  'With your permission, RepUp reads sleep, resting heart rate, heart-rate variability, steps and active energy from Health Connect or Apple Health to work out your daily readiness, and can save your workouts there. It is used only on this phone and never shared.':
+      [
+        'आपकी अनुमति से, RepUp रोज़ाना रेडीनेस जानने के लिए Health Connect या Apple Health से नींद, आराम की हार्ट रेट, हार्ट रेट वेरिएबिलिटी, कदम और सक्रिय ऊर्जा पढ़ता है, और आपके वर्कआउट वहाँ सेव कर सकता है। यह डेटा सिर्फ़ इसी फ़ोन पर इस्तेमाल होता है और कभी साझा नहीं होता।',
+        'Con tu permiso, RepUp lee el sueño, la frecuencia cardiaca en reposo, la variabilidad de la frecuencia cardiaca, los pasos y la energía activa de Health Connect o Apple Salud para calcular tu preparación diaria, y puede guardar allí tus entrenamientos. Solo se usa en este teléfono y nunca se comparte.',
+        'Avec votre autorisation, RepUp lit le sommeil, la fréquence cardiaque au repos, la variabilité cardiaque, les pas et l\'énergie active depuis Health Connect ou Apple Santé pour calculer votre forme du jour, et peut y enregistrer vos séances. Ces données ne servent que sur ce téléphone et ne sont jamais partagées.',
+        'Mit deiner Erlaubnis liest RepUp Schlaf, Ruhepuls, Herzfrequenzvariabilität, Schritte und aktive Energie aus Health Connect oder Apple Health, um deine tägliche Bereitschaft zu berechnen, und kann deine Trainings dort speichern. Die Daten werden nur auf diesem Handy genutzt und nie geteilt.',
+      ],
   'Work!': ['शुरू!', '¡A trabajar!', 'Au travail !', 'Los!'],
   'Workout history': [
     'वर्कआउट हिस्ट्री',
@@ -1737,6 +1797,12 @@ const Map<String, List<String>> kStrings = {
     'Votre caméra,\nvotre coach.',
     'Deine Kamera,\ndein Coach.',
   ],
+  'Your choice': [
+    'आपकी मर्ज़ी',
+    'Tú decides',
+    'À vous de choisir',
+    'Deine Entscheidung',
+  ],
   'Your crew': ['आपकी क्रू', 'Tu grupo', 'Votre équipe', 'Deine Crew'],
   'Your crew,\nin the room.': [
     'आपकी क्रू,\nइसी कमरे में।',
@@ -1789,6 +1855,12 @@ const Map<String, List<String>> kStrings = {
         'Vos séances, progrès, badges et équipe seront supprimés de ce téléphone. Il n\'en existe aucune copie ailleurs : c\'est irréversible.',
         'Deine Trainings, Fortschritte, Abzeichen und Crew werden von diesem Handy gelöscht. Es gibt nirgendwo eine Kopie, das lässt sich also nicht rückgängig machen.',
       ],
+  'Yours alone.': [
+    'सिर्फ़ आपका।',
+    'Solo tuyo.',
+    'Rien qu\'à vous.',
+    'Nur deins.',
+  ],
   'best set wins': [
     'सबसे अच्छा सेट जीतता है',
     'gana la mejor serie',

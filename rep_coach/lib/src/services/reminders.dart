@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -461,6 +462,8 @@ class LocalNotificationScheduler implements NotificationScheduler {
               },
               importance: Importance.defaultImportance,
               priority: Priority.defaultPriority,
+              // The small icon's tint: Luxe.gold.
+              color: const Color(0xFFCFB27C),
             ),
             iOS: const DarwinNotificationDetails(),
           ),

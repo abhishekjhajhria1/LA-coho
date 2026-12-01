@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Luxe.ink: the app's canvas, also behind the splash and launch window. -->
+    <color name="repup_ink">#FF0A0A0B</color>
+</resources>
