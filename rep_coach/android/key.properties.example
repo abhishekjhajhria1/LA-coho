@@ -1,0 +1,7 @@
+# Copy to android/key.properties (git-ignored) to sign release builds with
+# your Play upload key. tool/make_upload_key.sh creates both for you.
+# storeFile is relative to the android/ folder.
+storeFile=upload-keystore.jks
+storePassword=change-me
+keyAlias=upload
+keyPassword=change-me

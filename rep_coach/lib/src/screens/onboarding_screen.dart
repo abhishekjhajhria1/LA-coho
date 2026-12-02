@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../services/permissions.dart';
 import '../ui/luxe.dart';
+import '../ui/repup_mark.dart';
 import '../ui/permission_gate.dart';
 import '../l10n/i18n.dart';
 
@@ -114,7 +115,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           'A private coach that counts every rep, refines your form and '
           'keeps everything on your phone.',
         ),
-        icon: Icons.blur_on_rounded,
         primary: t('Begin'),
         onPrimary: _next,
       ),
@@ -251,7 +251,7 @@ class _Page {
     required this.eyebrow,
     required this.title,
     required this.body,
-    required this.icon,
+    this.icon,
     required this.primary,
     required this.onPrimary,
     this.onSkip,
@@ -260,7 +260,9 @@ class _Page {
   final String eyebrow;
   final String title;
   final String body;
-  final IconData icon;
+
+  /// Shown in a halo; the welcome page shows the RepUp mark instead.
+  final IconData? icon;
   final String primary;
   final VoidCallback onPrimary;
   final VoidCallback? onSkip;
@@ -284,7 +286,10 @@ class _PageView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Spacer(flex: 2),
-                _Halo(icon: page.icon),
+                if (page.icon case final icon?)
+                  _Halo(icon: icon)
+                else
+                  const RepUpMark(size: 88),
                 const SizedBox(height: 48),
                 Eyebrow(page.eyebrow, color: Luxe.gold),
                 const SizedBox(height: 16),

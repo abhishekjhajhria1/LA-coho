@@ -16,6 +16,8 @@
 	<string>RepUp reads your sleep, resting heart rate, HRV and steps to calculate a daily readiness score.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>RepUp saves your workouts and calories to Apple Health.</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<key>CFBundleDisplayName</key>
 	<string>RepUp</string>
 	<key>CFBundleExecutable</key>

@@ -9,6 +9,8 @@ import '../services/heart_rate.dart';
 import '../services/permissions.dart';
 import '../services/profile_store.dart';
 import '../ui/luxe.dart';
+import 'privacy_screen.dart';
+import '../ui/repup_mark.dart';
 import '../ui/permission_gate.dart';
 import 'reminders_screen.dart';
 
@@ -383,6 +385,17 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               const SizedBox(height: 8),
               LuxeRow(
+                key: const Key('privacy-row'),
+                leading: Icons.shield_outlined,
+                title: t('How RepUp handles your data'),
+                showChevron: true,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PrivacyScreen(),
+                  ),
+                ),
+              ),
+              LuxeRow(
                 key: const Key('erase-all'),
                 title: t('Erase all data'),
                 subtitle: t('Workouts, progress, crew and profile.'),
@@ -394,9 +407,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 onTap: _erase,
               ),
               const SizedBox(height: 32),
-              Center(
-                child: Text('RepUp', style: Luxe.display(22, color: Luxe.ash)),
-              ),
+              const Center(child: RepUpLogo(height: 26, color: Luxe.ash)),
             ],
           );
         },

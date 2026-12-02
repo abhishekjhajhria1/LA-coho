@@ -92,7 +92,6 @@ class PlatformHealthService implements HealthService {
 
   static const _read = [
     HealthDataType.STEPS,
-    HealthDataType.HEART_RATE,
     HealthDataType.RESTING_HEART_RATE,
     HealthDataType.HEART_RATE_VARIABILITY_SDNN,
     HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
@@ -121,13 +120,10 @@ class PlatformHealthService implements HealthService {
           HealthDataType.TOTAL_CALORIES_BURNED,
       ];
       final types = [..._available, ...writes];
+      // Only what RepUp uses: workouts are written, never read.
       final access = [
         for (final t in types)
-          t == HealthDataType.WORKOUT
-              ? HealthDataAccess.READ_WRITE
-              : writes.contains(t)
-              ? HealthDataAccess.WRITE
-              : HealthDataAccess.READ,
+          writes.contains(t) ? HealthDataAccess.WRITE : HealthDataAccess.READ,
       ];
       return await _health.requestAuthorization(types, permissions: access);
     } catch (_) {

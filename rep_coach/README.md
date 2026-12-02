@@ -1,5 +1,7 @@
 # RepUp
 
+<img src="assets/brand/repup-logo.svg" alt="RepUp" width="320">
+
 A private, camera-based training coach for Android and iOS. RepUp **counts your
 reps**, **coaches your form out loud**, reads your **wearables**, and lets you
 **compete with friends nearby**. Everything stays on the phone: there is no
@@ -92,6 +94,20 @@ hairline structure and generous space. Headlines and numerals use
 Open Font License (`assets/fonts`), so nothing is fetched at runtime.
 Design tokens and shared components live in `lib/src/ui/luxe.dart`.
 
+The logo is a rep ring whose dot rises out of it, around a serif R. Every icon
+(adaptive Android icon with a themed variant, iOS icons, the notification icon,
+the Play Store icon and the in-app mark) is generated from one geometry source,
+`tool/brand/brand.py`, into `assets/brand/` and the platform folders. Launch
+screens are dark on both platforms, so there is no white flash.
+
+## Google Play
+
+Store text, graphics and screenshots in five languages are in
+`fastlane/metadata/android/`. [`store/README.md`](store/README.md) walks
+through publishing: upload key (`tool/make_upload_key.sh`), app bundle, privacy
+policy (`store/privacy-policy.md`), and the Data safety, Health Connect and
+content-rating answers.
+
 ## How Nearby sync works
 
 Each phone is both a Bluetooth LE GATT **server** (advertising the RepUp
@@ -175,7 +191,10 @@ rep_coach/
 ├── rust/              Rust crate `rep_core` (engine + Flutter API)
 ├── rust_builder/      cargokit: builds Rust during Gradle/Xcode builds
 ├── test/              Dart tests (use the real Rust engine)
-├── tool/              gen_strings.dart, untranslated.dart (translation tools)
+├── tool/              translation tools, brand/ (logo and icons), store/ (Play
+│                      listing text and graphics), make_upload_key.sh
+├── store/             Play publishing guide, privacy policy, 512 px icon
+├── fastlane/          Play listing in five languages
 └── integration_test/  on-device smoke test
 ```
 
@@ -203,7 +222,7 @@ from a small channel in `ios/Runner/AppDelegate.swift`.
 
 ```bash
 cd rust && cargo test --release                              # engine: 72 tests
-cd rust && cargo build --release && cd .. && flutter test   # app: 80 tests
+cd rust && cargo build --release && cd .. && flutter test   # app: 82 tests
 cd android && ./gradlew :app:testDebugUnitTest               # crash report parser
 flutter test integration_test                                # on a phone/emulator
 REPUP_SHOTS=/tmp/shots flutter test test/screenshots_test.dart   # design screenshots

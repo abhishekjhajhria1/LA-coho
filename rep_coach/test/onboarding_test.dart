@@ -4,12 +4,14 @@ import 'package:rep_coach/src/app.dart';
 import 'package:rep_coach/src/rust/api/exercises.dart';
 import 'package:rep_coach/src/rust/api/types.dart';
 import 'package:rep_coach/src/screens/exercise_detail_screen.dart';
+import 'package:rep_coach/src/screens/privacy_screen.dart';
 import 'package:rep_coach/src/services/crew.dart';
 import 'package:rep_coach/src/services/history_store.dart';
 import 'package:rep_coach/src/services/permissions.dart';
 import 'package:rep_coach/src/services/profile_store.dart';
 import 'package:rep_coach/src/services/reminders.dart';
 import 'package:rep_coach/src/services/voice_coach.dart';
+import 'package:rep_coach/src/ui/repup_mark.dart';
 
 import 'test_helpers.dart';
 
@@ -42,6 +44,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Train with\nquiet precision.'), findsOneWidget);
+    expect(find.byType(RepUpMark), findsOneWidget);
     await tester.tap(find.text('Begin'));
     await tester.pumpAndSettle();
 
@@ -199,6 +202,45 @@ void main() {
     expect(services.crew.myId, isNot(oldId));
     expect(services.user.profile.name, isEmpty);
     expect(services.user.profile.onboarded, isTrue);
+  });
+
+  testWidgets('You explains how RepUp handles data', (tester) async {
+    phone(tester);
+    final services = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+      cameraAvailable: false,
+      profileStore: MemoryProfileStore(const UserProfile(onboarded: true)),
+    );
+    await services.init();
+    await tester.pumpWidget(RepUpApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('You'));
+    await tester.pumpAndSettle();
+    // Scroll to the row below it, so the privacy row clears the tab bar.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('erase-all')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('privacy-row')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivacyScreen), findsOneWidget);
+    expect(find.text('Yours alone.'), findsOneWidget);
+    expect(find.text('Health data'), findsOneWidget);
+    expect(find.textContaining('never recorded'), findsOneWidget);
+  });
+
+  test('the launch route is used once', () {
+    final services = AppServices(
+      history: MemoryHistoryStore(),
+      createVoice: VoiceCoach.silent,
+    );
+    // Tests launch at '/'; Health Connect would launch at '/privacy'.
+    expect(services.takeLaunchRoute(), '/');
+    expect(services.takeLaunchRoute(), '/');
+    expect(PrivacyScreen.route, '/privacy');
   });
 
   test('old profiles with server fields still load', () {

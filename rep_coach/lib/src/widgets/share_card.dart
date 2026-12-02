@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Badge;
 import '../pose/pose_source.dart';
 import '../rust/api/types.dart';
 import '../ui/luxe.dart';
+import '../ui/repup_mark.dart';
 import '../util/exercise_ui.dart';
 import '../workout/workout_controller.dart';
 import '../l10n/i18n.dart';
@@ -134,6 +135,8 @@ class ShareCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
+                      RepUpMark(size: 22, ring: c.accent, letter: c.fg),
+                      const SizedBox(width: 8),
                       Text(
                         'RepUp',
                         style: serif(18).copyWith(fontStyle: FontStyle.italic),

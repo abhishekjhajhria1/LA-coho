@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -7,6 +8,7 @@ import 'l10n/i18n.dart';
 import 'rust/api/health.dart';
 import 'rust/api/types.dart';
 import 'screens/app_shell.dart';
+import 'screens/privacy_screen.dart';
 import 'services/crew.dart';
 import 'services/health_service.dart';
 import 'services/heart_rate.dart';
@@ -57,6 +59,16 @@ class AppServices {
 
   /// The selected tab, kept across the rebuild after a language change.
   int shellTab = 0;
+
+  String? _launchRoute = PlatformDispatcher.instance.defaultRouteName;
+
+  /// The route the platform opened the app with (Health Connect opens the
+  /// privacy screen), used once: a language change rebuilds the app at home.
+  String takeLaunchRoute() {
+    final r = _launchRoute ?? Navigator.defaultRouteName;
+    _launchRoute = null;
+    return r;
+  }
 
   /// False in tests / environments without a camera: workouts use demo mode.
   final bool cameraAvailable;
@@ -214,6 +226,8 @@ class RepUpApp extends StatelessWidget {
             supportedLocales: [for (final l in AppLanguage.values) l.locale],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: const AppShell(),
+            routes: {PrivacyScreen.route: (_) => const PrivacyScreen()},
+            initialRoute: services.takeLaunchRoute(),
           );
         },
       ),
